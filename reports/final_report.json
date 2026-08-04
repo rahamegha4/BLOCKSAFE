@@ -1,0 +1,145 @@
+{
+  "timestamp": "2026-07-08T05:45:45.264Z",
+  "batch_mode": true,
+  "total_contracts": 5,
+  "contracts": [
+    {
+      "contractFile": "AccessControl.sol",
+      "timestamp": "2026-07-08T05:45:35.606Z",
+      "analyzed_file": "AccessControl",
+      "vulnerabilities": [
+        {
+          "type": "Access control issue",
+          "function": "withdraw",
+          "line": 16,
+          "severity": "High",
+          "risk_score": 19,
+          "category": "Authorization",
+          "minimum_condition": "Missing authorization",
+          "root_cause": "No access restriction",
+          "explanation": "Critical function lacks access restriction allowing unauthorized execution.",
+          "attack_flow": "call → no auth → execute → exploit",
+          "fix": "Restrict with require(msg.sender == owner)."
+        }
+      ],
+      "attack_inference": "Access control issue Possible",
+      "fix_applied": false,
+      "gas_analysis": {
+        "normal_execution": 21227,
+        "attack_execution": 28312
+      },
+      "proof": [
+        {
+          "type": "Auto Tests",
+          "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Access control issue triggered\n\n  ✔ Access control issue\n\n\n1 passing (1 nodejs)\n\n"
+        }
+      ]
+    },
+    {
+      "contractFile": "AccessControl_fixed.sol",
+      "timestamp": "2026-07-08T05:45:37.722Z",
+      "analyzed_file": "AccessControl_fixed",
+      "vulnerabilities": [],
+      "attack_inference": "No attack ✅",
+      "fix_applied": false,
+      "gas_analysis": {
+        "normal_execution": 30000,
+        "attack_execution": 30000
+      },
+      "proof": [
+        {
+          "type": "Auto Tests",
+          "output": "Skipped: no generated auto tests"
+        }
+      ]
+    },
+    {
+      "contractFile": "Counter.sol",
+      "timestamp": "2026-07-08T05:45:39.826Z",
+      "analyzed_file": "Counter",
+      "vulnerabilities": [],
+      "attack_inference": "No attack ✅",
+      "fix_applied": false,
+      "gas_analysis": {
+        "normal_execution": 44774,
+        "attack_execution": 27674
+      },
+      "proof": [
+        {
+          "type": "Auto Tests",
+          "output": "Skipped: no generated auto tests"
+        }
+      ]
+    },
+    {
+      "contractFile": "CrowdFund.sol",
+      "timestamp": "2026-07-08T05:45:42.561Z",
+      "analyzed_file": "CrowdFund",
+      "vulnerabilities": [
+        {
+          "type": "Reentrancy vulnerability",
+          "function": "refund",
+          "line": 36,
+          "severity": "Critical",
+          "risk_score": 23,
+          "category": "State Management",
+          "minimum_condition": "External call + state update after",
+          "root_cause": "State updated after external call",
+          "explanation": "External call before state update allows attacker to re-enter function and drain funds.",
+          "attack_flow": "call → external transfer → re-enter → drain",
+          "fix": "Use checks-effects-interactions or ReentrancyGuard."
+        }
+      ],
+      "attack_inference": "Reentrancy vulnerability Possible",
+      "fix_applied": false,
+      "gas_analysis": {
+        "normal_execution": 31756,
+        "attack_execution": 30706
+      },
+      "proof": [
+        {
+          "type": "Auto Tests",
+          "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Reentrancy vulnerability triggered\n\n  ✔ Reentrancy vulnerability\n\n\n1 passing (1 nodejs)\n\n"
+        }
+      ]
+    },
+    {
+      "contractFile": "VulnerableBank.sol",
+      "timestamp": "2026-07-08T05:45:45.260Z",
+      "analyzed_file": "VulnerableBank",
+      "vulnerabilities": [
+        {
+          "type": "Reentrancy vulnerability",
+          "function": "withdraw",
+          "line": 14,
+          "severity": "Critical",
+          "risk_score": 23,
+          "category": "State Management",
+          "minimum_condition": "External call + state update after",
+          "root_cause": "State updated after external call",
+          "explanation": "External call before state update allows attacker to re-enter function and drain funds.",
+          "attack_flow": "call → external transfer → re-enter → drain",
+          "fix": "Use checks-effects-interactions or ReentrancyGuard."
+        }
+      ],
+      "attack_inference": "Reentrancy vulnerability Possible",
+      "fix_applied": false,
+      "gas_analysis": {
+        "normal_execution": 26523,
+        "attack_execution": 28751
+      },
+      "proof": [
+        {
+          "type": "Auto Tests",
+          "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Reentrancy vulnerability triggered\n\n  ✔ Reentrancy vulnerability\n\n\n1 passing (1 nodejs)\n\n"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total_vulnerabilities": 3,
+    "critical_count": 2,
+    "high_count": 1,
+    "medium_count": 0
+  }
+}

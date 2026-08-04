@@ -1,0 +1,239 @@
+MCP-ChainGuard – Engineering Architecture Specification
+====================================================
+
+1. Purpose and Scope
+--------------------
+MCP-ChainGuard is a local-first smart contract security analysis framework that combines heuristic vulnerability detection, remediation patching, test-driven validation, and report generation. It is designed to analyze Solidity contracts for representative weaknesses such as reentrancy, access control issues, and arithmetic overflow.
+
+This document describes the system architecture in a more formal engineering style, covering:
+- runtime components,
+- module responsibilities,
+- execution flow,
+- deployment model,
+- and extensibility points.
+
+2. System Context
+-----------------
+The platform operates as a local development and analysis environment for Solidity contracts.
+
+Actors:
+- Security analyst or developer
+- Local CLI process
+- HTTP service
+- Hardhat local EVM node
+- Generated report consumer
+
+Primary interactions:
+- A user submits a contract for analysis.
+- The analysis engine inspects the source and produces findings.
+- The system optionally patches the contract and compiles it.
+- Test and gas measurement evidence are produced.
+- Reports are stored and surfaced through a web view or JSON output.
+
+3. High-Level Architecture
+--------------------------
+The application follows a layered architecture:
+
+- Presentation / Access Layer
+  - Browser-based report viewer at reports/view.html
+  - CLI commands for direct execution
+  - HTTP endpoints exposed by the MCP server
+
+- Orchestration Layer
+  - mcp-server/server.js
+  - Handles requests, status tracking, and process execution
+
+- Analysis Engine Layer
+  - .agents/skills/analyzer.js
+  - Performs vulnerability inference and report generation
+
+- Batch Processing Layer
+  - .agents/skills/batch-analyzer.js
+  - Executes the analyzer across multiple contracts
+
+- Validation Layer
+  - Hardhat test runner
+  - Local EVM node
+  - Gas measurement harness
+
+- Data/Artifacts Layer
+  - reports/ for generated JSON and HTML artifacts
+  - contracts/ for Solidity source and patched variants
+
+4. Component Architecture
+-------------------------
+4.1 Core Runtime
+- Node.js is the execution runtime.
+- The project uses ES modules, so code is loaded using NodeNext-compatible runtime semantics.
+
+4.2 Smart Contract Runtime
+- Hardhat 3 provides the Solidity compilation and execution environment.
+- The viem toolbox provides deployment, wallet, public client, and transaction handling.
+- The local Ethereum-like environment is instantiated through Hardhat node.
+
+4.3 Analysis Engine Components
+- analyzer.js
+  - CLI entry point
+  - Heuristic detector
+  - metadata-driven risk formatter
+  - remediation applicator
+  - output writer
+
+- issue-metadata.js
+  - Central repository for vulnerability metadata
+  - Stores category, explanation, fix guidance, severity, patch summary, and remediation metadata
+
+- batch-analyzer.js
+  - Iterates over all eligible contracts
+  - Invokes analyzer.js for each target
+  - Aggregates results into a comprehensive batch report
+
+4.4 HTTP Orchestration Layer
+- Express-based server that exposes several GET endpoints
+- Provides a simple interface for local integrations and browser-based workflows
+
+5. Functional Flow
+------------------
+5.1 Single Contract Analysis
+1. A contract file is selected.
+2. The analyzer reads the Solidity source.
+3. It parses the source using pattern-based heuristics.
+4. It classifies detected issues and calculates severity.
+5. It generates node:test-based proof files.
+6. It runs Hardhat tests and gas measurement tasks.
+7. It writes a structured report to reports/report.json.
+8. If remediation mode is enabled, it creates a patched contract and compiles it.
+
+5.2 Batch Analysis
+1. The batch analyzer scans the contracts directory.
+2. It filters out fixed variants and non-target files.
+3. It loops over each remaining contract.
+4. It invokes the single-contract analyzer for each file.
+5. It merges all reports into one batch report with summary statistics.
+
+6. Data Flow Diagram
+--------------------
+```mermaid
+flowchart TD
+    A[User / Browser / CLI] --> B[HTTP Server or CLI Entry Point]
+    B --> C[Analyzer Engine]
+    C --> D[Issue Metadata]
+    C --> E[Solidity Source]
+    C --> F[Generated Proof Tests]
+    F --> G[Hardhat Test Runner]
+    C --> H[Gas Measurement Harness]
+    G --> I[Report JSON]
+    H --> I
+    C --> J[Patched Solidity Output]
+    J --> K[Hardhat Compile]
+    I --> L[reports/view.html or downstream consumer]
+```
+
+7. Sequence Diagram
+-------------------
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as MCP Server
+    participant A as Analyzer
+    participant H as Hardhat
+    participant R as Report Store
+
+    U->>S: Request /analyze or /batch-analyze
+    S->>A: Invoke analyzer.js
+    A->>A: Infer vulnerabilities from Solidity source
+    A->>H: Run generated proof tests
+    A->>H: Run gas measurement tests
+    H-->>A: Test results / gas metrics
+    A->>R: Write report.json and related artifacts
+    A-->>S: Completion status and output
+    S-->>U: Analysis result
+```
+
+8. Deployment Model
+-------------------
+The system is designed as a local development deployment rather than a cloud-hosted service.
+
+Runtime deployment assumptions:
+- Node.js installed locally
+- Hardhat installed locally in the project workspace
+- Solidity contracts stored in the repository
+- Reports written to local files in the reports directory
+- HTTP server runs on localhost:3000
+
+Deployment topology:
+- Local workstation or developer machine
+- Project workspace with source and config files
+- Local Hardhat node used for test execution
+- Local file system used for report persistence
+
+This makes it suitable for:
+- rapid prototyping,
+- offline auditing workflows,
+- educational demos,
+- and local security testing pipelines.
+
+9. Module Responsibilities
+--------------------------
+9.1 package.json
+- Declares runtime dependencies and package metadata.
+- Defines the project as an ES module.
+
+9.2 hardhat.config.ts
+- Configures Hardhat version, Solidity compiler, and plugin usage.
+- Establishes the smart contract build environment.
+
+9.3 contracts
+- Stores the target Solidity source files.
+- Holds vulnerable examples and remediation variants.
+
+9.4 .agents/skills/analyzer.js
+- Core analysis engine.
+- Responsible for detecting vulnerabilities, generating proof, and writing reports.
+
+9.5 .agents/skills/batch-analyzer.js
+- Batch orchestration logic.
+- Aggregates multiple single-contract analyses into one comprehensive output.
+
+9.6 .agents/skills/issue-metadata.js
+- Metadata registry for vulnerability types.
+- Defines severity, remediation details, root cause, and patch summaries.
+
+9.7 mcp-server/server.js
+- Exposes the local service endpoints.
+- Coordinates analysis execution and report access.
+
+9.8 test
+- Contains regression and behavior tests.
+- Includes attack simulations and gas measurement scenarios.
+
+9.9 reports
+- Stores generated analysis artifacts for human or machine consumption.
+
+10. Security and Reliability Considerations
+-------------------------------------------
+Current implementation characteristics:
+- The analysis approach is heuristic and rule-based rather than formally verified.
+- It is intentionally lightweight and easy to extend.
+- It emphasizes reproducibility through generated proof tests and report artifacts.
+- The system depends on local filesystem state and local runtime services.
+
+Potential improvement areas:
+- Replace regex-based detection with a more robust static analysis pipeline.
+- Add richer vulnerability taxonomies and pattern libraries.
+- Introduce concurrency and parallel execution for batch analysis.
+- Add persistent state management and job tracking.
+- Containerize the environment for more portable deployment.
+
+11. Extensibility Points
+-----------------------
+The architecture is designed to support growth in several directions:
+- Add more vulnerability detectors by extending issue metadata and detection logic.
+- Add new remediation strategies by extending the patch routines.
+- Add new report formats by modifying the reporting layer.
+- Add a real MCP protocol integration by expanding the server layer.
+- Add CI/CD integration by wrapping the analysis pipeline in a reproducible automation workflow.
+
+12. Summary
+-----------
+MCP-ChainGuard is a modular, local-first analysis platform for Solidity smart contracts. It combines a lightweight analysis engine, a batch orchestration layer, a local Hardhat-based validation harness, and a simple HTTP service to deliver security findings, remediation guidance, and structured reports. The architecture is intentionally straightforward and extensible, making it suitable for security research, prototyping, and local audit workflows.

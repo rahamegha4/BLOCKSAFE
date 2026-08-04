@@ -1,0 +1,24 @@
+{
+  "normal": {
+    "Counter": 44774,
+    "AccessControl": 21227,
+    "CrowdFund": 31756,
+    "OverflowToken": 21656,
+    "VulnerableBank": 26523,
+    "Attack": 30000,
+    "AccessControl_fixed": 30000,
+    "CrowdFund_fixed": 30000,
+    "VulnerableBank_fixed": 30000
+  },
+  "attack": {
+    "Counter": 27674,
+    "AccessControl": 28312,
+    "CrowdFund": 30706,
+    "OverflowToken": 43556,
+    "VulnerableBank": 28751,
+    "Attack": 30000,
+    "AccessControl_fixed": 30000,
+    "CrowdFund_fixed": 30000,
+    "VulnerableBank_fixed": 30000
+  }
+}

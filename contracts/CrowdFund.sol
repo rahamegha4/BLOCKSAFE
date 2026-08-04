@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract CrowdFund {
+
+    address public owner;
+    uint public goal;
+    uint public totalFunds;
+
+    mapping(address => uint) public contributions;
+
+    constructor(uint _goal) {
+        owner = msg.sender;
+        goal = _goal;
+    }
+
+    // ✅ Donate funds
+    function donate() public payable {
+        totalFunds += msg.value;
+        contributions[msg.sender] += msg.value;
+    }
+
+    // ❌ VULNERABLE WITHDRAW (Reentrancy)
+    function withdraw() public {
+        require(msg.sender == owner, "Not owner");
+
+        uint amount = address(this).balance;
+
+        totalFunds = 0;
+        (bool success, ) = msg.sender.call{value: amount}("");
+        require(success, "Transfer failed");
+
+    }
+
+    // ❌ VULNERABLE REFUND (Access Control + Reentrancy)
+    function refund() public {
+        require(totalFunds < goal, "Goal reached");
+
+        uint amount = contributions[msg.sender];
+
+        // VULNERABLE: clear state after external transfer
+        (bool success, ) = msg.sender.call{value: amount}("");
+        require(success);
+
+        contributions[msg.sender] = 0;
+
+    }
+
+    // ❌ VULNERABLE OVERFLOW (simulate bad practice)
+    function unsafeAdd(uint8 a, uint8 b) public pure returns (uint8) {
+        return a + b; // overflow possible (conceptually)
+    }
+}

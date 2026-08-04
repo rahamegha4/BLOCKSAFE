@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Smart Contract Security Dashboard</title>
+
+<style>
+body {
+  font-family: "Segoe UI", sans-serif;
+  background: #f4f6f9;
+  margin: 0;
+  padding: 20px;
+}
+
+h1 {
+  text-align: center;
+}
+
+.card {
+  background: white;
+  padding: 15px;
+  margin: 15px 0;
+  border-radius: 10px;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+}
+
+button {
+  padding: 10px 15px;
+  border-radius: 6px;
+  border: none;
+  background: #007bff;
+  color: white;
+  cursor: pointer;
+}
+button:hover { background: #0056b3; }
+
+.tab-btn {
+  margin-right: 5px;
+  padding: 10px;
+  border-radius: 6px;
+  background: #ddd;
+  border: none;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: #007bff;
+  color: white;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 6px;
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.critical { background:red;color:white; }
+.high { background:orange;color:white; }
+.medium { background:#007bff;color:white; }
+.low { background:green;color:white; }
+
+.category { background:#6c5ce7;color:white; }
+.score { background:black;color:white; }
+
+/* TABLE */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th {
+  background: #007bff;
+  color: white;
+  padding: 8px;
+}
+
+td {
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+}
+
+.flow-box {
+  background:#111;
+  color:#00ff88;
+  padding:10px;
+  border-radius:6px;
+}
+
+/* Spinner */
+.spinner {
+  display:inline-block;
+  width:18px;
+  height:18px;
+  border:3px solid rgba(0,0,0,0.1);
+  border-left-color:#007bff;
+  border-radius:50%;
+  animation:spin 1s linear infinite;
+  margin-right:8px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* GAS */
+.gas-card {
+  background: #fff3cd;
+  border-left: 6px solid #ffc107;
+}
+
+.gas-highlight {
+  font-weight: bold;
+  color: #d63384;
+}
+
+.code-block {
+  background: #f3f3f3;
+  color: #111;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font-family: Menlo, Monaco, monospace;
+  font-size: 13px;
+}
+
+.comparation-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+table, .comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th, td {
+  padding: 10px;
+  border-bottom: 1px solid #e1e1e1;
+}
+
+th {
+  background: #007bff;
+  color: white;
+  text-align: left;
+}
+
+table tr:nth-child(even), .comparison-table tr:nth-child(even) {
+  background: #f9fbff;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.summary-card {
+  background: #f1f5ff;
+  border-left: 6px solid #4f6ef7;
+  padding: 14px;
+  border-radius: 10px;
+}
+
+pre.code-block {
+  background: #1f2937;
+  color: #d1d5db;
+  padding: 14px;
+  border-radius: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🔐 Smart Contract Security Dashboard</h1>
+
+<div class="card">
+<button onclick="runBatch(false)">📊 Analyze Contracts</button>
+</div>
+
+<div id="contract-list" class="card"></div>
+<div id="tabs" class="card" style="display:none"></div>
+<div id="content"></div>
+
+<script>
+
+let reportData;
+let availableContracts = [];
+let showRemediationContracts = new Set();
+const FIXED_SUFFIX = '_fixed.sol';
+const DEFAULT_REMEDIATION_STATUS = 'PENDING';
+const FIXED_STATUS = 'FIXED';
+
+function escapeHTML(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  loadContracts();
+  loadReport(true);
+});
+
+function loadContracts() {
+  fetch("http://localhost:3000/contracts")
+    .then(res => res.json())
+    .then(files => {
+      availableContracts = files;
+      renderContractsList();
+    })
+    .catch(() => {
+      document.getElementById("contract-list").innerHTML = `<div class="card">Unable to load contract list.</div>`;
+    });
+}
+
+function renderContractsList() {
+  const list = document.getElementById("contract-list");
+  if (!availableContracts || availableContracts.length === 0) {
+    list.innerHTML = `<div class="card">No contracts found.</div>`;
+    return;
+  }
+
+  list.innerHTML = `<h2>📄 Contracts</h2>` + availableContracts
+    .filter(file => !file.endsWith(FIXED_SUFFIX))
+    .map(file => `
+      <div class="card">
+        <strong>${file}</strong><br/>
+        <button onclick="analyzeContract('${file}')">🔍 Analyze</button>
+      </div>
+    `).join("");
+}
+
+function normalizeReport(data) {
+  if (Array.isArray(data.contracts)) return data;
+  if (data && data.vulnerabilities) {
+    const contractFile = data.analyzed_file || data.contractFile || "Unknown";
+    return {
+      ...data,
+      contracts: [{ contractFile, ...data }],
+      batch_mode: false,
+      total_contracts: 1
+    };
+  }
+  return { contracts: [] };
+}
+
+function resolveContractPath(file) {
+  if (!file) return "";
+  return file.startsWith("contracts/") ? file : `contracts/${file}`;
+}
+
+function analyzeContract(file) {
+  const contractPath = resolveContractPath(file);
+  document.getElementById("content").innerHTML = `<div><span class="spinner"></span>🔍 Analyzing ${file}...</div>`;
+  fetch(`http://localhost:3000/analyze?file=${encodeURIComponent(contractPath)}`)
+    .then(() => loadReport())
+    .catch(() => {
+      document.getElementById("content").innerHTML = "⚠️ Unable to analyze contract.";
+    });
+}
+
+function fixPatchAndReanalyze(file) {
+  const contractPath = resolveContractPath(file);
+  const content = document.getElementById("content");
+  content.innerHTML = `<div><span class="spinner"></span>🛠 Applying patch and re-analyzing ${file}...</div>`;
+  fetch(`http://localhost:3000/analyze?file=${encodeURIComponent(contractPath)}&applyFix=true`)
+    .then(() => {
+      showRemediationContracts.add(file);
+      loadReport();
+    })
+    .catch(() => {
+      content.innerHTML = "⚠️ Unable to apply patch and re-analyze contract.";
+    });
+}
+
+/* RUN */
+function runBatch(applyFix = false){
+
+  document.getElementById("content").innerHTML="⏳ Running analysis...";
+
+  const url = applyFix ? "http://localhost:3000/batch-analyze?applyFix=true" : "http://localhost:3000/batch-analyze";
+
+  // fire request to start batch
+  fetch(url).catch(()=>{
+    // ignore start errors; we'll poll status/report
+  });
+
+  // poll server status until report is ready
+  const start = Date.now();
+  let polls = 0;
+  const poll = () => {
+    fetch('http://localhost:3000/status')
+      .then(r=>r.json())
+      .then(s=>{
+        polls++;
+        // show spinner + progress
+        const pct = Math.min(95, Math.floor((Date.now() - start) / 300));
+        document.getElementById("content").innerHTML = `<div><span class="spinner"></span>⏳ Running analysis... <small>${pct}%</small></div>`;
+        if (!s.analysis_in_progress && s.report_exists) {
+          loadReport();
+        } else if (!s.analysis_in_progress && !s.report_exists) {
+          // if server not busy but report missing, retry a few times
+          if (Date.now() - start < 30000) setTimeout(poll, 1000);
+          else document.getElementById("content").innerHTML = "⚠️ Analysis finished but report missing.";
+        } else {
+          // still running
+          setTimeout(poll, 1000);
+        }
+      })
+      .catch(()=>{
+        // network error - retry
+        if (Date.now() - start < 30000) setTimeout(poll, 1500);
+        else document.getElementById("content").innerHTML = "⚠️ Unable to contact server.";
+      });
+  };
+
+  // start polling shortly after kickoff
+  setTimeout(poll, 800);
+}
+
+/* LOAD */
+function loadReport(showSpinner = false){
+  if (showSpinner) {
+    document.getElementById("content").innerHTML = `<div><span class="spinner"></span>⏳ Loading latest report...</div>`;
+  }
+
+  fetch(`report.json?t=${Date.now()}`)
+  .then(res => res.json())
+  .then(data => {
+    reportData = normalizeReport(data);
+
+    const tabDiv = document.getElementById("tabs");
+    tabDiv.style.display = "block";
+
+    tabDiv.innerHTML = `<button class="tab-btn active" onclick="showAll()">All</button>`;
+
+    reportData.contracts
+      .filter(c => !c.contractFile.endsWith(FIXED_SUFFIX))
+      .forEach(c => {
+        tabDiv.innerHTML += `
+          <button class="tab-btn" onclick="filter('${c.contractFile}')">
+            ${c.contractFile}
+          </button>`;
+      });
+
+    showAll();
+  })
+  .catch(() => {
+    document.getElementById("content").innerHTML = `<div class="card">No report available yet. Click Analyze on a contract.</div>`;
+  });
+}
+
+/* TAB FIX */
+function updateTabs(text){
+  document.querySelectorAll(".tab-btn").forEach(btn=>{
+    btn.classList.remove("active");
+    if(btn.textContent === text){
+      btn.classList.add("active");
+    }
+  });
+}
+
+function showAll(){
+  updateTabs("All");
+  document.getElementById("content").innerHTML = "";
+
+  renderFinalSummary();
+
+  reportData.contracts
+    .filter(c => !c.contractFile.endsWith("_fixed.sol"))
+    .forEach(c => {
+      renderContract(c);
+    });
+}
+
+function filter(file){
+  updateTabs(file);
+  document.getElementById("content").innerHTML = "";
+
+  const c = reportData.contracts.find(x => x.contractFile === file);
+  if (c && !c.contractFile.endsWith(FIXED_SUFFIX)) {
+    renderContract(c);
+  }
+}
+
+function renderFinalSummary(){
+  const container = document.getElementById("content");
+  const vulnerableContracts = (reportData.contracts || []).filter(c => c.vulnerabilities && c.vulnerabilities.length > 0);
+  const remediatedContracts = vulnerableContracts.filter(c => c.remediation && c.remediation.status === FIXED_STATUS);
+  const totalVulns = vulnerableContracts.reduce((sum, c) => sum + (c.vulnerabilities ? c.vulnerabilities.length : 0), 0);
+  const summaryRows = vulnerableContracts.flatMap(c => (c.vulnerabilities || []).map(v => {
+    const rem = c.remediation || {};
+    const beforeRisk = rem.risk_comparison?.before?.risk_score ?? v.risk_score ?? "N/A";
+    const afterRisk = rem.risk_comparison?.after?.risk_score ?? "N/A";
+    return `<tr><td>${escapeHTML(c.contractFile)}</td><td>${escapeHTML(v.type)}</td><td>${escapeHTML(v.function)}()</td><td>${beforeRisk} → ${afterRisk}</td><td>${escapeHTML(rem.status || DEFAULT_REMEDIATION_STATUS)}</td></tr>`;
+  }));
+
+  const pendingRemediation = vulnerableContracts.length - remediatedContracts.length;
+  container.innerHTML += `
+    <div class="card">
+      <h2>📋 Final Attack Remediation Report</h2>
+      <div class="summary-grid">
+        <div class="summary-card"><strong>Total vulnerable contracts</strong><div>${vulnerableContracts.length}</div></div>
+        <div class="summary-card"><strong>Total issues found</strong><div>${totalVulns}</div></div>
+        <div class="summary-card"><strong>Patched and validated</strong><div>${remediatedContracts.length}</div></div>
+        <div class="summary-card"><strong>Pending remediation</strong><div>${pendingRemediation}</div></div>
+      </div>
+      <table class="comparison-table">
+        <tr><th>Contract</th><th>Issue</th><th>Function</th><th>Risk</th><th>Patch Status</th></tr>
+        ${summaryRows.join("")}
+      </table>
+    </div>
+  `;
+}
+
+/* ✅ RENDER */
+function renderContract(data){
+
+  const container = document.getElementById("content");
+
+  container.innerHTML += `
+    <div class="card">
+      <h2>📄 ${data.contractFile}</h2>
+      <b>Attack:</b> ${data.attack_inference}<br/>
+      <b>Total Issues:</b> ${data.vulnerabilities.length}<br/>
+    </div>
+  `;
+
+  /* ✅ GAS ANALYSIS 🔥 */
+  if(data.gas_analysis && data.gas_analysis.normal_execution){
+
+    const normal = parseInt(data.gas_analysis.normal_execution);
+    const attack = parseInt(data.gas_analysis.attack_execution || 0);
+    const patchOverhead = normal > 0 ? (((normal - attack) / normal) * 100).toFixed(2) : 0;
+    const postFixGas = data.remediation && data.remediation.gas_comparison
+      ? parseInt(data.remediation.gas_comparison.normal_execution.after || 0)
+      : null;
+
+    container.innerHTML += `
+      <div class="card gas-card">
+        <h3>⛽ Gas Consumption Analysis</h3>
+
+        <table>
+          <tr>
+            <th>Metric</th>
+            <th>Value</th>
+          </tr>
+
+          <tr>
+            <td>✅ Normal Gas</td>
+            <td>${normal}</td>
+          </tr>
+
+          <tr>
+            <td>🔥 Attack Gas</td>
+            <td class="gas-highlight">${attack}</td>
+          </tr>
+
+          <tr>
+            <td>🛠 Patch Overhead</td>
+            <td>${patchOverhead}%</td>
+          </tr>
+          ${postFixGas !== null && !isNaN(postFixGas) ? `
+          <tr>
+            <td>🔧 Recalculated Gas After Fix</td>
+            <td>${postFixGas}</td>
+          </tr>` : ""}
+        </table>
+
+        <p class="gas-highlight">
+          📌 Patch overhead compares normal execution gas against the attack path for a clearer security-cost view.
+        </p>
+      </div>
+    `;
+  }
+
+  if(data.vulnerabilities.length === 0){
+    container.innerHTML += `<div class="card">✅ No vulnerabilities</div>`;
+    return;
+  }
+
+  /* TABLE */
+  let table = `
+    <div class="card">
+    <table>
+      <tr>
+        <th>Type</th>
+        <th>Severity</th>
+        <th>Function</th>
+        <th>Line</th>
+        <th>Score</th>
+      </tr>
+  `;
+
+  data.vulnerabilities.forEach(v=>{
+    table += `
+      <tr>
+        <td>${v.type}</td>
+        <td><span class="badge ${v.severity.toLowerCase()}">${v.severity}</span></td>
+        <td>${v.function}()</td>
+        <td>${v.line}</td>
+        <td>${v.risk_score}</td>
+      </tr>
+    `;
+  });
+
+  table += `</table></div>`;
+  container.innerHTML += table;
+
+  /* DETAILS */
+  data.vulnerabilities.forEach(v=>{
+    container.innerHTML += `
+    <div class="card">
+      <h3>🚨 ${v.type}</h3>
+
+      <span class="badge ${v.severity.toLowerCase()}">${v.severity}</span>
+      <span class="badge category">${v.category}</span>
+      <span class="badge score">Score ${v.risk_score}</span>
+
+      <p><b>📍 Function:</b> ${v.function}() | <b>Line:</b> ${v.line}</p>
+
+      <p><b>📌 Condition:</b> ${v.minimum_condition}</p>
+      <p><b>⚠️ Root Cause:</b> ${v.root_cause}</p>
+      <p><b>🧠 Explanation:</b> ${v.explanation}</p>
+
+      <p><b>🚀 Attack Flow</b></p>
+      <div class="flow-box">${v.attack_flow.replace(/→/g,"\n→")}</div>
+
+      <p><b>✅ Fix:</b> ${v.fix}</p>
+      ${data.remediation && data.remediation.patch_summary ? `<p><b>🛠 Remediation Summary:</b> ${escapeHTML((data.remediation.patch_summary || []).join(" • "))}</p>` : ""}
+      ${data.remediation && data.remediation.after_attack_flow ? `<p><b>🔁 Post-Patch Flow:</b> ${escapeHTML(data.remediation.after_attack_flow)}</p>` : ""}
+    </div>
+    `;
+  });
+
+  /* TEST OUTPUT */
+  if(data.proof){
+    data.proof.forEach(p=>{
+      container.innerHTML += `
+      <div class="card">
+        <h3>${p.type}</h3>
+        <pre class="code-block">${escapeHTML(p.output)}</pre>
+      </div>
+      `;
+    });
+  }
+
+  container.innerHTML += `
+    <div class="card">
+      <button onclick="fixPatchAndReanalyze('${data.contractFile}')">🛠 Fix Patch and Re-analyse</button>
+    </div>
+  `;
+
+  const shouldShowRemediation = showRemediationContracts.has(data.contractFile);
+
+  if (data.remediation && shouldShowRemediation) {
+    const patchCode = data.remediation.patched_code
+      ? `<pre class="code-block">${escapeHTML(data.remediation.patched_code)}</pre>`
+      : "";
+
+    const beforeFlow = data.remediation.before_attack_flow || "";
+    const afterFlow = data.remediation.after_attack_flow || "";
+
+    let riskTable = "";
+    if (data.remediation.risk_comparison) {
+      riskTable = `
+      <table class="comparison-table">
+        <tr><th></th><th>Before</th><th>After</th></tr>
+        <tr><td>Risk Score</td><td>${escapeHTML(String(data.remediation.risk_comparison.before.risk_score))}</td><td>${escapeHTML(String(data.remediation.risk_comparison.after.risk_score))}</td></tr>
+        <tr><td>Severity</td><td>${escapeHTML(data.remediation.risk_comparison.before.severity)}</td><td>${escapeHTML(data.remediation.risk_comparison.after.severity)}</td></tr>
+        <tr><td>Exploitability</td><td>${escapeHTML(data.remediation.risk_comparison.before.exploitability)}</td><td>${escapeHTML(data.remediation.risk_comparison.after.exploitability)}</td></tr>
+      </table>
+      `;
+    }
+
+    container.innerHTML += `
+      <div class="card">
+        <h3>🛠 Remediation Validation</h3>
+        <p><b>Patch Applied:</b> ${data.fix_applied ? "YES" : "NO"}</p>
+        <p><b>Status:</b> ${escapeHTML(data.remediation.status || "UNKNOWN")}</p>
+        <p><b>Compilation:</b> ${escapeHTML(data.remediation.compilation || "UNKNOWN")}</p>
+        <p><b>Attack Re-Executed:</b> ${data.remediation.attack_reexecuted ? "YES" : "NO"}</p>
+        <p><b>Exploit Blocked:</b> ${data.remediation.exploit_blocked ? "YES" : "NO"}</p>
+        <p><b>Gas Recalculated:</b> ${data.remediation.gas_recalculated ? "YES" : "NO"}</p>
+        <p><b>Patch Summary:</b> ${escapeHTML((data.remediation.patch_summary || []).join("; "))}</p>
+        ${patchCode}
+      </div>
+    `;
+
+    if (beforeFlow || afterFlow) {
+      container.innerHTML += `
+        <div class="card">
+          <h3>🔁 Attack Flow Comparison</h3>
+          <p><b>Before Fix</b></p>
+          <p>${escapeHTML(beforeFlow)}</p>
+          <p><b>After Fix</b></p>
+          <p>${escapeHTML(afterFlow)}</p>
+        </div>
+      `;
+    }
+
+    if (riskTable) {
+      container.innerHTML += `
+        <div class="card">
+          <h3>📊 Risk Comparison</h3>
+          ${riskTable}
+        </div>
+      `;
+    }
+  }
+}
+
+</script>
+
+</body>
+</html>
+`
