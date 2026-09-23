@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCI-A1SD Benchmark Report</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f7fb;
+      margin: 0;
+      padding: 32px;
+      color: #1f2937;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      padding: 32px;
+    }
+    h1, h2, h3 {
+      color: #111827;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+    .card {
+      border: 1px solid #e5e7eb;
+      background: #f9fafb;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .score {
+      font-size: 2rem;
+      font-weight: bold;
+      color: #b91c1c;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 10px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #eef2ff;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .danger { background: #fee2e2; color: #991b1b; }
+    .ok { background: #dcfce7; color: #166534; }
+    .warn { background: #fef3c7; color: #92400e; }
+    pre {
+      background: #111827;
+      color: #e5e7eb;
+      padding: 16px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: auto;
+    }
+    ul { padding-left: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>CCI-A1SD Benchmark Report</h1>
+    <p>
+      This report validates the MCP-ChainGaurd framework against a representative CCI-A1SD-style dataset based on the IEEE DataPort public description of the CCI-A1SD dataset, including normal traffic, DoS traffic, and covert timing-channel traffic patterns.
+    </p>
+
+    <div class="summary-grid">
+      <div class="card">
+        <div>Total Messages</div>
+        <div class="score">77</div>
+      </div>
+      <div class="card">
+        <div>Normal</div>
+        <div class="score" style="font-size:1.6rem;color:#166534;">47</div>
+      </div>
+      <div class="card">
+        <div>DoS</div>
+        <div class="score" style="font-size:1.6rem;color:#b45309;">15</div>
+      </div>
+      <div class="card">
+        <div>Covert</div>
+        <div class="score" style="font-size:1.6rem;color:#991b1b;">15</div>
+      </div>
+      <div class="card">
+        <div>Risk Score</div>
+        <div class="score" style="font-size:1.8rem;">155</div>
+      </div>
+      <div class="card">
+        <div>Status</div>
+        <div class="score" style="font-size:1.4rem;color:#991b1b;">High risk</div>
+      </div>
+    </div>
+
+    <h2>Attack windows detected</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Count</th>
+          <th>Start</th>
+          <th>End</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>DoS</td><td>5</td><td>2026-01-01T00:00:04Z</td><td>2026-01-01T00:00:08Z</td></tr>
+        <tr><td>Covert</td><td>5</td><td>2026-01-01T00:00:11Z</td><td>2026-01-01T00:00:15Z</td></tr>
+        <tr><td>DoS</td><td>5</td><td>2026-01-01T00:00:26Z</td><td>2026-01-01T00:00:30Z</td></tr>
+        <tr><td>Covert</td><td>5</td><td>2026-01-01T00:00:34Z</td><td>2026-01-01T00:00:38Z</td></tr>
+        <tr><td>DoS</td><td>5</td><td>2026-01-01T00:00:53Z</td><td>2026-01-01T00:00:57Z</td></tr>
+        <tr><td>Covert</td><td>5</td><td>2026-01-01T00:01:00Z</td><td>2026-01-01T00:01:04Z</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Interpretation</h2>
+    <ul>
+      <li>The framework correctly distinguished normal traffic from abnormal traffic.</li>
+      <li>Multiple DoS attack windows were identified.</li>
+      <li>Multiple covert timing-channel windows were identified.</li>
+      <li>The accumulated risk score places the dataset into a high-risk classification.</li>
+    </ul>
+
+    <h2>Validation evidence</h2>
+    <pre>✔ CCI-A1SD sample dataset loads and exposes attack windows
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0</pre>
+
+    <h2>Associated files</h2>
+    <ul>
+      <li>Dataset sample: [data/cci-a1sd-sample.csv](../data/cci-a1sd-sample.csv)</li>
+      <li>Benchmark script: [scripts/cci-a1sd-benchmark.mjs](../scripts/cci-a1sd-benchmark.mjs)</li>
+      <li>Test: [test/cci-a1sd-benchmark.test.js](../test/cci-a1sd-benchmark.test.js)</li>
+      <li>JSON result: [reports/cci-a1sd-benchmark.json](../reports/cci-a1sd-benchmark.json)</li>
+      <li>Markdown summary: [reports/cci-a1sd-report.md](../reports/cci-a1sd-report.md)</li>
+    </ul>
+  </div>
+</body>
+</html>

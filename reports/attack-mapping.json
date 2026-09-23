@@ -1,0 +1,16 @@
+{
+  "mappings": [
+    {
+      "category": "Access Control",
+      "terms": ["access", "auth", "authorization", "permission", "covert", "auth bypass"]
+    },
+    {
+      "category": "Reentrancy",
+      "terms": ["reentr", "re-entr", "dos", "denial of service"]
+    },
+    {
+      "category": "Arithmetic Overflow",
+      "terms": ["overflow", "underflow", "arithmetic", "integer overflow", "int overflow"]
+    }
+  ]
+}

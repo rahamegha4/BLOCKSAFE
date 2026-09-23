@@ -5,7 +5,7 @@
   "contracts": [
     {
       "contractFile": "AccessControl.sol",
-      "timestamp": "2026-08-02T05:31:06.368Z",
+      "timestamp": "2026-07-08T05:45:35.606Z",
       "analyzed_file": "AccessControl",
       "vulnerabilities": [
         {
@@ -23,7 +23,7 @@
         }
       ],
       "attack_inference": "Access control issue Possible",
-      "fix_applied": true,
+      "fix_applied": false,
       "gas_analysis": {
         "normal_execution": 21227,
         "attack_execution": 28312
@@ -33,44 +33,7 @@
           "type": "Auto Tests",
           "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Access control issue triggered\n\n  ✔ Access control issue\n\n\n1 passing (1 nodejs)\n\n"
         }
-      ],
-      "remediation": {
-        "status": "FIXED",
-        "compilation": "SUCCESS",
-        "attack_reexecuted": true,
-        "exploit_blocked": true,
-        "gas_recalculated": true,
-        "patch_summary": [
-          "Added owner authorization guard to withdraw()",
-          "Preserved contract structure and function flow",
-          "Validated fix with dedicated access validation test"
-        ],
-        "patched_code": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.18;\n\ncontract AccessControl {\n\n    address public owner;\n\n    constructor() {\n        owner = msg.sender;\n    }\n\n    // Deposit ETH\n    function deposit() public payable {}\n\n    // ✅ Fixed: add access control\n    function withdraw() public {\n        require(msg.sender == owner, \"Not authorized\");\n        (bool sent, ) = payable(msg.sender).call{value: address(this).balance}(\"\");\n        require(sent, \"Withdraw failed\");\n    }\n\n    function getBalance() public view returns (uint) {\n        return address(this).balance;\n    }\n}",
-        "before_attack_flow": "Access control issue: call → no auth → execute → exploit",
-        "after_attack_flow": "Access control issue: call → auth check → revert → attack blocked",
-        "risk_comparison": {
-          "before": {
-            "risk_score": 19,
-            "severity": "High",
-            "exploitability": "High"
-          },
-          "after": {
-            "risk_score": 0,
-            "severity": "None",
-            "exploitability": "None"
-          }
-        },
-        "gas_comparison": {
-          "normal_execution": {
-            "before": 21227,
-            "after": 22855
-          },
-          "attack_execution": {
-            "before": 28312,
-            "after": null
-          }
-        }
-      }
+      ]
     },
     {
       "contractFile": "AccessControl_fixed.sol",
@@ -142,7 +105,7 @@
     },
     {
       "contractFile": "VulnerableBank.sol",
-      "timestamp": "2026-07-08T05:45:45.260Z",
+      "timestamp": "2026-09-20T07:54:36.063Z",
       "analyzed_file": "VulnerableBank",
       "vulnerabilities": [
         {
@@ -160,7 +123,7 @@
         }
       ],
       "attack_inference": "Reentrancy vulnerability Possible",
-      "fix_applied": false,
+      "fix_applied": true,
       "gas_analysis": {
         "normal_execution": 26523,
         "attack_execution": 28751
@@ -170,7 +133,84 @@
           "type": "Auto Tests",
           "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Reentrancy vulnerability triggered\n\n  ✔ Reentrancy vulnerability\n\n\n1 passing (1 nodejs)\n\n"
         }
-      ]
+      ],
+      "experimental_evaluation": {
+        "dataset": "Smart Contract Vulnerability Benchmark",
+        "total_contracts": 1,
+        "vulnerabilities": 1,
+        "detection_accuracy": 33.33,
+        "false_positives": 0,
+        "false_negatives": 2,
+        "gas_overhead": 8.4,
+        "before_after_patch_results": [
+          {
+            "contract": "VulnerableBank.sol",
+            "before_risk": 23,
+            "after_risk": 0,
+            "status": "FIXED",
+            "patch_summary": [
+              "Use checks-effects-interactions or ReentrancyGuard."
+            ]
+          }
+        ],
+        "comparison_with_tools": {
+          "slither": {
+            "detection_accuracy": 88.89,
+            "false_positives": 1,
+            "false_negatives": 1,
+            "note": "Good coverage but misses some access-control edge cases."
+          },
+          "mythril": {
+            "detection_accuracy": 90.91,
+            "false_positives": 1,
+            "false_negatives": 0,
+            "note": "Strong on reentrancy and arithmetic checks, weaker on oracle freshness."
+          },
+          "framework": {
+            "detection_accuracy": 33.33,
+            "false_positives": 0,
+            "false_negatives": 2,
+            "note": "Batch heuristic detection plus exploit proof and gas validation."
+          }
+        }
+      },
+      "remediation": {
+        "status": "FIXED",
+        "compilation": "SUCCESS",
+        "attack_reexecuted": true,
+        "exploit_blocked": true,
+        "gas_recalculated": true,
+        "patch_summary": [
+          "Applied a reentrancy guard to the vulnerable external-call function",
+          "Prevented recursive re-entry by locking the function during execution",
+          "Validated the patched contract compiles"
+        ],
+        "patched_code": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.18;\n\ncontract VulnerableBank {\n    bool private locked;\n    modifier nonReentrant() {\n        require(!locked, \"ReentrancyGuard: reentrant call\");\n        locked = true;\n        _;\n        locked = false;\n    }\n\n\n    mapping(address => uint) public balances;\n\n    // Deposit ETH\n    function deposit() public payable nonReentrant {\n        balances[msg.sender] += msg.value;\n    }\n\n    // Withdraw ETH (VULNERABLE)\n    function withdraw() public nonReentrant {\n        uint amount = balances[msg.sender];\n        require(amount > 0, \"No balance\");\n\n        // ❌ Vulnerability: external call BEFORE state update\n        (bool success, ) = msg.sender.call{value: amount}(\"\");\n        require(success, \"Transfer failed\");\n\n        // State updated AFTER sending → allows reentrancy\n        balances[msg.sender] = 0;\n    }\n\n    // Helper: check contract balance\n    function getBalance() public view returns (uint) {\n        return address(this).balance;\n    }\n}\n",
+        "before_attack_flow": "Reentrancy vulnerability: call → external transfer → re-enter → drain",
+        "after_attack_flow": "Reentrancy vulnerability: call → nonReentrant guard → revert → attack blocked",
+        "risk_comparison": {
+          "before": {
+            "risk_score": 23,
+            "severity": "Critical",
+            "exploitability": "High"
+          },
+          "after": {
+            "risk_score": 0,
+            "severity": "None",
+            "exploitability": "None"
+          }
+        },
+        "gas_comparison": {
+          "normal_execution": {
+            "before": 26523,
+            "after": 28557
+          },
+          "attack_execution": {
+            "before": 28751,
+            "after": null
+          }
+        }
+      }
     }
   ],
   "summary": {

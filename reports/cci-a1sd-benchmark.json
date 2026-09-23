@@ -1,0 +1,57 @@
+{
+  "file": "cci-a1sd-sample.csv",
+  "totalMessages": 77,
+  "counts": {
+    "normal": 47,
+    "dos": 15,
+    "covert": 15
+  },
+  "attackTypes": [
+    "dos",
+    "covert"
+  ],
+  "attackWindows": [
+    {
+      "type": "dos",
+      "count": 5,
+      "start": "2026-01-01T00:00:04Z",
+      "end": "2026-01-01T00:00:08Z"
+    },
+    {
+      "type": "covert",
+      "count": 5,
+      "start": "2026-01-01T00:00:11Z",
+      "end": "2026-01-01T00:00:15Z"
+    },
+    {
+      "type": "dos",
+      "count": 5,
+      "start": "2026-01-01T00:00:26Z",
+      "end": "2026-01-01T00:00:30Z"
+    },
+    {
+      "type": "covert",
+      "count": 5,
+      "start": "2026-01-01T00:00:34Z",
+      "end": "2026-01-01T00:00:38Z"
+    },
+    {
+      "type": "dos",
+      "count": 5,
+      "start": "2026-01-01T00:00:53Z",
+      "end": "2026-01-01T00:00:57Z"
+    },
+    {
+      "type": "covert",
+      "count": 5,
+      "start": "2026-01-01T00:01:00Z",
+      "end": "2026-01-01T00:01:04Z"
+    }
+  ],
+  "summary": {
+    "avgPayload": 354.4025974025974,
+    "avgLatency": 63.09090909090909,
+    "riskScore": 155,
+    "status": "High risk"
+  }
+}

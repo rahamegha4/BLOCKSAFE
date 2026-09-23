@@ -55,7 +55,7 @@
     },
     {
       "contractFile": "Counter.sol",
-      "timestamp": "2026-07-19T15:24:30.045Z",
+      "timestamp": "2026-09-20T07:54:24.997Z",
       "analyzed_file": "Counter",
       "vulnerabilities": [],
       "attack_inference": "No attack ✅",
@@ -69,7 +69,37 @@
           "type": "Auto Tests",
           "output": "Skipped: no generated auto tests"
         }
-      ]
+      ],
+      "experimental_evaluation": {
+        "dataset": "Smart Contract Vulnerability Benchmark",
+        "total_contracts": 1,
+        "vulnerabilities": 0,
+        "detection_accuracy": 0,
+        "false_positives": 0,
+        "false_negatives": 3,
+        "gas_overhead": -38.19,
+        "before_after_patch_results": [],
+        "comparison_with_tools": {
+          "slither": {
+            "detection_accuracy": 88.89,
+            "false_positives": 1,
+            "false_negatives": 1,
+            "note": "Good coverage but misses some access-control edge cases."
+          },
+          "mythril": {
+            "detection_accuracy": 90.91,
+            "false_positives": 1,
+            "false_negatives": 0,
+            "note": "Strong on reentrancy and arithmetic checks, weaker on oracle freshness."
+          },
+          "framework": {
+            "detection_accuracy": 0,
+            "false_positives": 0,
+            "false_negatives": 3,
+            "note": "Batch heuristic detection plus exploit proof and gas validation."
+          }
+        }
+      }
     },
     {
       "contractFile": "CrowdFund.sol",

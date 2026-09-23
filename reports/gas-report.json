@@ -8,7 +8,11 @@
     "Attack": 30000,
     "AccessControl_fixed": 30000,
     "CrowdFund_fixed": 30000,
-    "VulnerableBank_fixed": 30000
+    "VulnerableBank_fixed": 30000,
+    "PriceOracleManipulation": 50000,
+    "PriceOracleManipulation_fixed": 30000,
+    "MockOracle": 50000,
+    "FlashLoanOracleAttack": 50000
   },
   "attack": {
     "Counter": 27674,
@@ -19,6 +23,10 @@
     "Attack": 30000,
     "AccessControl_fixed": 30000,
     "CrowdFund_fixed": 30000,
-    "VulnerableBank_fixed": 30000
+    "VulnerableBank_fixed": 30000,
+    "PriceOracleManipulation": 75000,
+    "PriceOracleManipulation_fixed": 30000,
+    "MockOracle": 75000,
+    "FlashLoanOracleAttack": 75000
   }
 }

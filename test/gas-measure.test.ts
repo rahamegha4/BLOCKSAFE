@@ -10,7 +10,8 @@ const results = {
   AccessControl: { normal: null, attack: null },
   VulnerableBank: { normal: null, attack: null },
   CrowdFund: { normal: null, attack: null },
-  OverflowToken: { normal: null, attack: null }
+  OverflowToken: { normal: null, attack: null },
+  PriceOracleManipulation: { normal: null, attack: null }
 };
 
 describe("Gas Measurement", async function () {

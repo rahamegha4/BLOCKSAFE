@@ -5,7 +5,7 @@
   "contracts": [
     {
       "contractFile": "AccessControl.sol",
-      "timestamp": "2026-07-19T15:24:25.362Z",
+      "timestamp": "2026-09-20T07:54:20.326Z",
       "analyzed_file": "AccessControl",
       "vulnerabilities": [
         {
@@ -34,6 +34,46 @@
           "output": "No contracts to compile\nRunning node:test tests\n\n⚠️ Access control issue triggered\n\n  ✔ Access control issue\n\n\n1 passing (1 nodejs)\n\n"
         }
       ],
+      "experimental_evaluation": {
+        "dataset": "Smart Contract Vulnerability Benchmark",
+        "total_contracts": 1,
+        "vulnerabilities": 1,
+        "detection_accuracy": 33.33,
+        "false_positives": 0,
+        "false_negatives": 2,
+        "gas_overhead": 33.38,
+        "before_after_patch_results": [
+          {
+            "contract": "AccessControl.sol",
+            "before_risk": 19,
+            "after_risk": 0,
+            "status": "FIXED",
+            "patch_summary": [
+              "Restrict with require(msg.sender == owner)."
+            ]
+          }
+        ],
+        "comparison_with_tools": {
+          "slither": {
+            "detection_accuracy": 88.89,
+            "false_positives": 1,
+            "false_negatives": 1,
+            "note": "Good coverage but misses some access-control edge cases."
+          },
+          "mythril": {
+            "detection_accuracy": 90.91,
+            "false_positives": 1,
+            "false_negatives": 0,
+            "note": "Strong on reentrancy and arithmetic checks, weaker on oracle freshness."
+          },
+          "framework": {
+            "detection_accuracy": 33.33,
+            "false_positives": 0,
+            "false_negatives": 2,
+            "note": "Batch heuristic detection plus exploit proof and gas validation."
+          }
+        }
+      },
       "remediation": {
         "status": "FIXED",
         "compilation": "SUCCESS",

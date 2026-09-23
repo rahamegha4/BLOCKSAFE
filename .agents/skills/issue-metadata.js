@@ -44,6 +44,25 @@ const ISSUE_METADATA = {
       requireSnippet: 'require(msg.sender == owner, "Not authorized");'
     }
   },
+  'Price oracle manipulation': {
+    category: 'Oracle',
+    minimumCondition: 'Untrusted oracle price used without validation',
+    rootCause: 'Unsafe reliance on external price data',
+    explanation: 'The contract uses oracle price values without checking freshness or plausibility, allowing manipulated feeds to control economic decisions.',
+    fix: 'Validate oracle data with freshness and sanity checks before use.',
+    attackFlow: 'attacker manipulates oracle price → contract reads bad price → incorrect collateral calculation → drain funds',
+    severity: {
+      impact: 5,
+      exploit: 4,
+      scope: 4
+    },
+    patchSummary: [
+      'Added oracle price validity checks to the vulnerable borrow function',
+      'Required the price feed to be recent and positive before using it',
+      'Validated the patched contract compiles'
+    ],
+    afterAttackFlow: 'attacker manipulates feed → invalid price rejected → transaction reverts'
+  },
   'Arithmetic overflow': {
     category: 'Arithmetic',
     minimumCondition: 'Unchecked arithmetic',

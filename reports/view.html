@@ -208,6 +208,7 @@ function escapeHTML(str) {
 window.addEventListener("DOMContentLoaded", () => {
   loadContracts();
   loadReport(true);
+  startReportWatcher();
 });
 
 function loadContracts() {
@@ -239,10 +240,15 @@ function renderContractsList() {
     `).join("");
 }
 
+function normalizeContractKey(file) {
+  return String(file || "").replace(/^contracts\//, "").replace(/^\.\//, "");
+}
+
 function normalizeReport(data) {
   if (Array.isArray(data.contracts)) return data;
   if (data && data.vulnerabilities) {
-    const contractFile = data.analyzed_file || data.contractFile || "Unknown";
+    const raw = data.analyzed_file || data.contractFile || "Unknown";
+    const contractFile = raw.endsWith(".sol") ? raw : `${raw}.sol`;
     return {
       ...data,
       contracts: [{ contractFile, ...data }],
@@ -255,7 +261,8 @@ function normalizeReport(data) {
 
 function resolveContractPath(file) {
   if (!file) return "";
-  return file.startsWith("contracts/") ? file : `contracts/${file}`;
+  const key = normalizeContractKey(file);
+  return key.startsWith("contracts/") ? key : `contracts/${key}`;
 }
 
 function analyzeContract(file) {
@@ -271,10 +278,11 @@ function analyzeContract(file) {
 function fixPatchAndReanalyze(file) {
   const contractPath = resolveContractPath(file);
   const content = document.getElementById("content");
-  content.innerHTML = `<div><span class="spinner"></span>🛠 Applying patch and re-analyzing ${file}...</div>`;
+  const normalizedKey = normalizeContractKey(file);
+  content.innerHTML = `<div><span class="spinner"></span>🛠 Applying patch and re-analyzing ${normalizedKey}...</div>`;
   fetch(`http://localhost:3000/analyze?file=${encodeURIComponent(contractPath)}&applyFix=true`)
     .then(() => {
-      showRemediationContracts.add(file);
+      showRemediationContracts.add(normalizedKey);
       loadReport();
     })
     .catch(() => {
@@ -343,6 +351,10 @@ function loadReport(showSpinner = false){
 
     tabDiv.innerHTML = `<button class="tab-btn active" onclick="showAll()">All</button>`;
 
+    tabDiv.innerHTML += `<button class="tab-btn" onclick="filterByVulnType('access control')">Access Control</button>`;
+    tabDiv.innerHTML += `<button class="tab-btn" onclick="filterByVulnType('reentrancy')">Reentrancy</button>`;
+    tabDiv.innerHTML += `<button class="tab-btn" onclick="filterByVulnType('arithmetic overflow')">Arithmetic Overflow</button>`;
+
     reportData.contracts
       .filter(c => !c.contractFile.endsWith(FIXED_SUFFIX))
       .forEach(c => {
@@ -373,6 +385,11 @@ function showAll(){
   updateTabs("All");
   document.getElementById("content").innerHTML = "";
 
+  // show counts for key attack categories
+  renderAttackTypeSummary();
+
+  renderExperimentalEvaluation();
+
   renderFinalSummary();
 
   reportData.contracts
@@ -380,6 +397,100 @@ function showAll(){
     .forEach(c => {
       renderContract(c);
     });
+}
+
+// Render summary counts for important attack types and allow quick filtering
+// Normalize vulnerability type into a category key using synonyms
+function getVulnCategoryKey(typeStr){
+  const s = String(typeStr || '').toLowerCase();
+  if (!s) return 'unknown';
+  if (s.includes('access')) return 'access control';
+  if (s.includes('reentr') || s.includes('re-entr') ) return 'reentrancy';
+  if (s.includes('overflow') || s.includes('underflow') || s.includes('arithmetic')) return 'arithmetic overflow';
+  // fallback: strip non-word and use short key
+  return s.replace(/[^a-z0-9 ]+/g,'').split(' ').slice(0,3).join(' ');
+}
+
+function computeVulnCategoryCounts(){
+  const map = {};
+  if (!reportData || !reportData.contracts) return map;
+  reportData.contracts.forEach(c=>{
+    (c.vulnerabilities || []).forEach(v=>{
+      const k = getVulnCategoryKey(v.type);
+      map[k] = (map[k] || 0) + 1;
+    });
+  });
+  return map;
+}
+
+function renderAttackTypeSummary(){
+  const container = document.getElementById("content");
+  if (!container) return;
+
+  const counts = computeVulnCategoryCounts();
+
+  // build cards sorted by count desc
+  const entries = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+
+  const cards = entries.map(([key,count])=>{
+    const label = key.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+    return `
+      <div class="summary-card">
+        <strong>${label}</strong>
+        <div style="font-size:20px;margin-top:6px">${count}</div>
+        <div style="margin-top:8px"><button onclick="filterByVulnType('${escapeHTML(key)}')">View</button></div>
+      </div>
+    `;
+  }).join('');
+
+  const summaryHtml = `
+    <div class="card" id="attack-summary">
+      <h2>🔎 Key Attack Types</h2>
+      <div class="summary-grid">
+        ${cards || '<div>No vulnerabilities detected.</div>'}
+      </div>
+    </div>
+  `;
+
+  // replace or append
+  const existing = document.getElementById('attack-summary');
+  if (existing) existing.outerHTML = summaryHtml;
+  else container.innerHTML += summaryHtml;
+}
+
+// Poll server for report updates without showing unrelated benchmark data.
+let _reportWatcherInterval = null;
+function startReportWatcher(intervalMs = 5000){
+  if (_reportWatcherInterval) return;
+  _reportWatcherInterval = setInterval(()=>{
+    fetch(`report.json?t=${Date.now()}`)
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        reportData = normalizeReport(data);
+        renderAttackTypeSummary();
+      })
+      .catch(()=>{});
+  }, intervalMs);
+}
+
+// Filter dashboard to show only vulnerabilities matching a given type across all contracts
+function filterByVulnType(typeKey){
+  updateTabs(typeKey);
+  document.getElementById("content").innerHTML = "";
+
+  const matches = (reportData.contracts || []).map(c => {
+    const filtered = (c.vulnerabilities || []).filter(v => (v.type || '').toLowerCase().includes(typeKey));
+    if (filtered.length === 0) return null;
+    return { ...c, vulnerabilities: filtered };
+  }).filter(Boolean);
+
+  if (matches.length === 0) {
+    document.getElementById("content").innerHTML = `<div class='card'>No ${escapeHTML(typeKey)} issues found.</div>`;
+    return;
+  }
+
+  // render matched contracts
+  matches.forEach(c => renderContract(c));
 }
 
 function filter(file){
@@ -390,6 +501,170 @@ function filter(file){
   if (c && !c.contractFile.endsWith(FIXED_SUFFIX)) {
     renderContract(c);
   }
+}
+
+function renderCciA1sdBenchmark(data) {
+  if (!data || !data.summary) return;
+
+  const container = document.getElementById("content");
+  const attackTypes = Array.isArray(data.attackTypes) ? data.attackTypes.join(", ") : "N/A";
+  const riskScore = data.summary.riskScore || 0;
+  const riskStatus = data.summary.status || "Unknown";
+
+  const rows = (data.attackWindows || []).map(w => `
+    <tr>
+      <td>${escapeHTML(w.type || "unknown")}</td>
+      <td>${escapeHTML(String(w.count || 0))}</td>
+      <td>${escapeHTML(w.start || "-")}</td>
+      <td>${escapeHTML(w.end || "-")}</td>
+    </tr>
+  `).join("");
+
+  container.innerHTML += `
+    <div class="card">
+      <h2>📡 CCI-A1SD Security Benchmark</h2>
+      <div class="summary-grid">
+        <div class="summary-card"><strong>Total messages</strong><div>${data.totalMessages || 0}</div></div>
+        <div class="summary-card"><strong>Normal</strong><div>${data.counts?.normal || 0}</div></div>
+        <div class="summary-card"><strong>DoS</strong><div>${data.counts?.dos || 0}</div></div>
+        <div class="summary-card"><strong>Covert</strong><div>${data.counts?.covert || 0}</div></div>
+        <div class="summary-card"><strong>Risk score</strong><div>${riskScore}</div></div>
+        <div class="summary-card"><strong>Status</strong><div>${riskStatus}</div></div>
+      </div>
+      <p><b>Detected attack types:</b> ${escapeHTML(attackTypes)}</p>
+      <table>
+        <tr>
+          <th>Type</th>
+          <th>Count</th>
+          <th>Start</th>
+          <th>End</th>
+        </tr>
+        ${rows}
+      </table>
+    </div>
+  `;
+}
+
+// Map CCI attack type strings to vuln categories we display elsewhere
+function mapCciTypeToVulnCategory(typeStr){
+  const s = String(typeStr || '').toLowerCase();
+  if (!s) return 'Unknown';
+  if (s.includes('overflow') || s.includes('arithmetic')) return 'Arithmetic Overflow';
+  if (s.includes('dos')) return 'Reentrancy';
+  if (s.includes('covert') || s.includes('access') || s.includes('auth')) return 'Access Control';
+  if (s.includes('reentr')) return 'Reentrancy';
+  // fallback: title case the original
+  return s.split(/[^a-z0-9]+/i).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+}
+
+// Helper to render attack windows but map types to vuln categories
+function renderCciA1sdBenchmark_mapped(data){
+  if (!data || !data.summary) return renderCciA1sdBenchmark(data);
+  const container = document.getElementById("content");
+
+  // remap attack windows
+  const mappedWindows = (data.attackWindows || []).map(w=>({
+    ...w,
+    mappedType: mapCciTypeToVulnCategory(w.type)
+  }));
+
+  const attackTypes = Array.from(new Set(mappedWindows.map(w=>w.mappedType))).join(', ');
+
+  const rows = mappedWindows.map(w => `
+    <tr>
+      <td>${escapeHTML(w.mappedType || "unknown")}</td>
+      <td>${escapeHTML(String(w.count || 0))}</td>
+      <td>${escapeHTML(w.start || "-")}</td>
+      <td>${escapeHTML(w.end || "-")}</td>
+    </tr>
+  `).join("");
+
+  container.innerHTML += `
+    <div class="card">
+      <h2>📡 CCI-A1SD Security Benchmark</h2>
+      <div class="summary-grid">
+        <div class="summary-card"><strong>Total messages</strong><div>${data.totalMessages || 0}</div></div>
+        <div class="summary-card"><strong>Normal</strong><div>${data.counts?.normal || 0}</div></div>
+        <div class="summary-card"><strong>DoS</strong><div>${data.counts?.dos || 0}</div></div>
+        <div class="summary-card"><strong>Covert</strong><div>${data.counts?.covert || 0}</div></div>
+        <div class="summary-card"><strong>Risk score</strong><div>${data.summary.riskScore || 0}</div></div>
+        <div class="summary-card"><strong>Status</strong><div>${data.summary.status || 'Unknown'}</div></div>
+      </div>
+      <p><b>Detected attack types:</b> ${escapeHTML(attackTypes)}</p>
+      <table>
+        <tr>
+          <th>Type</th>
+          <th>Count</th>
+          <th>Start</th>
+          <th>End</th>
+        </tr>
+        ${rows}
+      </table>
+    </div>
+  `;
+}
+
+function renderExperimentalEvaluation(){
+  const container = document.getElementById("content");
+  const evaluation = reportData && reportData.experimental_evaluation ? reportData.experimental_evaluation : null;
+  if (!evaluation) return;
+
+  const comparison = evaluation.comparison_with_tools || {};
+  const patchRows = (evaluation.before_after_patch_results || []).map(item => `
+    <tr>
+      <td>${escapeHTML(item.contract || 'Unknown')}</td>
+      <td>${escapeHTML(String(item.before_risk ?? 'N/A'))}</td>
+      <td>${escapeHTML(String(item.after_risk ?? 'N/A'))}</td>
+      <td>${escapeHTML(item.status || 'PENDING')}</td>
+    </tr>
+  `).join("");
+
+  container.innerHTML += `
+    <div class="card">
+      <h2>📊 Experimental Evaluation</h2>
+      <div class="summary-grid">
+        <div class="summary-card"><strong>Dataset</strong><div>${escapeHTML(evaluation.dataset || 'Smart Contract Vulnerability Benchmark')}</div></div>
+        <div class="summary-card"><strong>Contracts</strong><div>${evaluation.total_contracts ?? 0}</div></div>
+        <div class="summary-card"><strong>Vulnerabilities</strong><div>${evaluation.vulnerabilities ?? 0}</div></div>
+        <div class="summary-card"><strong>Detection accuracy</strong><div>${(evaluation.detection_accuracy ?? 0).toFixed(2)}%</div></div>
+        <div class="summary-card"><strong>False positives</strong><div>${evaluation.false_positives ?? 0}</div></div>
+        <div class="summary-card"><strong>False negatives</strong><div>${evaluation.false_negatives ?? 0}</div></div>
+        <div class="summary-card"><strong>Gas overhead</strong><div>${(evaluation.gas_overhead ?? 0).toFixed(2)}%</div></div>
+      </div>
+
+      <h3>🧪 Before/After Patch Results</h3>
+      <table class="comparison-table">
+        <tr><th>Contract</th><th>Before</th><th>After</th><th>Status</th></tr>
+        ${patchRows || '<tr><td colspan="4">No patch comparison data</td></tr>'}
+      </table>
+
+      <h3>🔍 Comparison with Slither / Mythril</h3>
+      <table class="comparison-table">
+        <tr><th>Tool</th><th>Detection accuracy</th><th>False positives</th><th>False negatives</th><th>Notes</th></tr>
+        <tr>
+          <td>Slither</td>
+          <td>${(comparison.slither?.detection_accuracy ?? 0).toFixed(2)}%</td>
+          <td>${comparison.slither?.false_positives ?? 0}</td>
+          <td>${comparison.slither?.false_negatives ?? 0}</td>
+          <td>${escapeHTML(comparison.slither?.note || '')}</td>
+        </tr>
+        <tr>
+          <td>Mythril</td>
+          <td>${(comparison.mythril?.detection_accuracy ?? 0).toFixed(2)}%</td>
+          <td>${comparison.mythril?.false_positives ?? 0}</td>
+          <td>${comparison.mythril?.false_negatives ?? 0}</td>
+          <td>${escapeHTML(comparison.mythril?.note || '')}</td>
+        </tr>
+        <tr>
+          <td>Framework</td>
+          <td>${(comparison.framework?.detection_accuracy ?? evaluation.detection_accuracy ?? 0).toFixed(2)}%</td>
+          <td>${comparison.framework?.false_positives ?? evaluation.false_positives ?? 0}</td>
+          <td>${comparison.framework?.false_negatives ?? evaluation.false_negatives ?? 0}</td>
+          <td>${escapeHTML(comparison.framework?.note || 'Combined heuristic and exploit validation.')}</td>
+        </tr>
+      </table>
+    </div>
+  `;
 }
 
 function renderFinalSummary(){
@@ -426,10 +701,11 @@ function renderFinalSummary(){
 function renderContract(data){
 
   const container = document.getElementById("content");
+  const contractKey = normalizeContractKey(data.contractFile);
 
   container.innerHTML += `
     <div class="card">
-      <h2>📄 ${data.contractFile}</h2>
+      <h2>📄 ${contractKey}</h2>
       <b>Attack:</b> ${data.attack_inference}<br/>
       <b>Total Issues:</b> ${data.vulnerabilities.length}<br/>
     </div>
@@ -560,7 +836,7 @@ function renderContract(data){
     </div>
   `;
 
-  const shouldShowRemediation = showRemediationContracts.has(data.contractFile);
+  const shouldShowRemediation = showRemediationContracts.has(contractKey) || showRemediationContracts.has(data.contractFile) || showRemediationContracts.has(`contracts/${contractKey}`);
 
   if (data.remediation && shouldShowRemediation) {
     const patchCode = data.remediation.patched_code

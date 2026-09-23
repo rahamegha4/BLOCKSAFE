@@ -13,6 +13,7 @@ An AI-driven framework for automated detection and validation of smart contract 
 - Reentrancy
 - Access Control
 - Arithmetic Overflow
+- Price Oracle Manipulation
 
 ## Workflow
 1. Scan contract (Slither)

@@ -31,6 +31,46 @@ app.get("/status", (req, res) => {
   });
 });
 
+/* ✅ AGGREGATED REPORTS: aggregate only from the smart-contract vulnerability dataset */
+app.get('/report-aggregates', (req, res) => {
+  try {
+    const rpt = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath, 'utf8')) : null;
+    const mappingPath = path.join(repoRoot, 'reports', 'attack-mapping.json');
+    const mapping = fs.existsSync(mappingPath) ? JSON.parse(fs.readFileSync(mappingPath, 'utf8')) : { mappings: [] };
+
+    const mapType = (s) => {
+      if (!s) return 'Unknown';
+      const lower = String(s).toLowerCase();
+      for (const m of mapping.mappings || []){
+        for (const t of m.terms || []){
+          if (lower.includes(String(t).toLowerCase())) return m.category;
+        }
+      }
+      if (lower.includes('overflow') || lower.includes('arithmetic')) return 'Arithmetic Overflow';
+      if (lower.includes('reentr')) return 'Reentrancy';
+      if (lower.includes('access') || lower.includes('auth')) return 'Access Control';
+      return String(s).split(/[^a-z0-9]+/i).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+    };
+
+    const mappedCounts = {};
+    const mappedWindows = [];
+
+    if (rpt && Array.isArray(rpt.contracts)){
+      rpt.contracts.forEach(c => {
+        (c.vulnerabilities || []).forEach(v => {
+          const mapped = mapType(v.type || v.category || 'unknown');
+          mappedCounts[mapped] = (mappedCounts[mapped] || 0) + 1;
+          mappedWindows.push({ mappedType: mapped, count: 1, start: v.function || 'function', end: v.line || '-' });
+        });
+      });
+    }
+
+    res.json({ mappedCounts, mappedWindows, summary: rpt && rpt.summary ? rpt.summary : null });
+  } catch (e) {
+    res.status(500).json({ error: String(e) });
+  }
+});
+
 /* ✅ CONTRACT LIST */
 app.get("/contracts", (req, res) => {
   const contractsDir = path.join(repoRoot, "contracts");
@@ -38,8 +78,13 @@ app.get("/contracts", (req, res) => {
     return res.json([]);
   }
 
+  const excludedContracts = new Set([
+    "FlashLoanOracleAttack.sol",
+    "PriceOracleManipulation.sol"
+  ]);
+
   const contracts = fs.readdirSync(contractsDir)
-    .filter((file) => file.endsWith(".sol") && !file.endsWith(fixedSuffix))
+    .filter((file) => file.endsWith(".sol") && !file.endsWith(fixedSuffix) && !excludedContracts.has(file))
     .sort();
 
   res.json(contracts);
