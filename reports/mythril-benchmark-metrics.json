@@ -1,0 +1,158 @@
+{
+  "dataset": "Smart Contract Vulnerability Benchmark",
+  "total_contracts": 20,
+  "confusion_matrix": {
+    "TP": 0,
+    "FP": 0,
+    "FN": 15,
+    "TN": 5
+  },
+  "metrics": {
+    "accuracy": 25.0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1_score": 0.0
+  },
+  "details": [
+    {
+      "contract": "VulnerableBank-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "VulnerableBank-02",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "EtherStore-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "EtherStore-02",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Crowdfunding-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Crowdfunding-02",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "AccessControl-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "AccessControl-02",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "OwnableVault-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "AdminWallet-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "TokenVault-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Arithmetic-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Arithmetic-02",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Token-Overflow-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "Counter-Overflow-01",
+      "ground_truth": "vulnerable",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "SafeBank-01",
+      "ground_truth": "safe",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "SafeVault-01",
+      "ground_truth": "safe",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "SafeAccess-01",
+      "ground_truth": "safe",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "SafeToken-01",
+      "ground_truth": "safe",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    },
+    {
+      "contract": "SafeCounter-01",
+      "ground_truth": "safe",
+      "detected": false,
+      "issues": 0,
+      "status": "ok"
+    }
+  ]
+}

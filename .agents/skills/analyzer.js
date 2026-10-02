@@ -494,7 +494,7 @@ async function runAnalysis() {
     proof.push({ type: "Auto Tests", output: "Skipped: no generated auto tests" });
   } else {
     try {
-      const testCommand = `npx hardhat test ${testFiles.map(f => `test/${f}`).join(" ")}`;
+      const testCommand = `npx hardhat test --no-compile ${testFiles.map(f => `test/${f}`).join(" ")}`;
       const testOutput = execSync(testCommand, {
         cwd: process.cwd(),
         encoding: "utf8",

@@ -83,12 +83,25 @@ test('batch analyzer excludes out-of-scope contracts and keeps only active bench
   assert.ok(!types.has('Flashloan attack'));
 });
 
+test('benchmark dataset covers the full 24-contract scope', () => {
+  const csvPath = path.join(repoRoot, 'data', 'smart-contract-vulnerability-benchmark.csv');
+  const csvText = fs.readFileSync(csvPath, 'utf8');
+  const rows = csvText.trim().split(/\r?\n/).slice(1).filter(Boolean);
+
+  assert.equal(rows.length, 24, 'benchmark dataset must include 4 legacy contracts plus 20 new benchmark rows');
+  assert.ok(rows.some(row => row.startsWith('C21,AccessControl.sol,')));
+  assert.ok(rows.some(row => row.startsWith('C22,CrowdFund.sol,')));
+  assert.ok(rows.some(row => row.startsWith('C23,VulnerableBank.sol,')));
+  assert.ok(rows.some(row => row.startsWith('C24,Counter.sol,')));
+});
+
 test('batch analyzer produces experimental evaluation summary', () => {
   execSync('node .agents/skills/batch-analyzer.js', { cwd: repoRoot, stdio: 'pipe' });
   const batchReport = JSON.parse(fs.readFileSync(path.join(repoRoot, 'reports', 'report.json'), 'utf8'));
 
   assert.ok(batchReport.experimental_evaluation, 'expected full dataset evaluation metadata');
   assert.equal(batchReport.experimental_evaluation.dataset, 'Smart Contract Vulnerability Benchmark');
+  assert.equal(batchReport.total_contracts, 24, 'batch report must cover all 24 active contracts');
   assert.ok(batchReport.experimental_evaluation.total_contracts >= 1, 'contract count should be > 0');
   assert.ok(Number.isFinite(batchReport.experimental_evaluation.detection_accuracy));
   assert.ok(Number.isFinite(batchReport.experimental_evaluation.false_positives));

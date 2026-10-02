@@ -1,4 +1,4 @@
-# MCP-ChainGuard
+# BLOCKSAFE
 
 An AI-driven framework for automated detection and validation of smart contract vulnerabilities.
 

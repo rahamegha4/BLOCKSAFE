@@ -1,7 +1,7 @@
 # CCI-A1SD Benchmark Report
 
 ## Objective
-This report tests the MCP-ChainGaurd security framework against a representative CCI-A1SD-style dataset derived from the IEEE DataPort description of the CCI-A1SD project. The goal is to validate that the framework can detect abnormal traffic patterns, isolate attack windows, and compute a security risk score using a real-world security dataset structure.
+This report tests the BLOCKSAFE security framework against a representative CCI-A1SD-style dataset derived from the IEEE DataPort description of the CCI-A1SD project. The goal is to validate that the framework can detect abnormal traffic patterns, isolate attack windows, and compute a security risk score using a real-world security dataset structure.
 
 ## Dataset basis
 The selected dataset is:
@@ -26,7 +26,7 @@ Because direct IEEE DataPort download requires institutional login and access, t
 ## Method
 The benchmark reads the CSV file, groups rows by label, identifies temporal windows for suspicious traffic, and calculates a risk score from the presence and intensity of abnormal events.
 
-The logic follows the same high-level pattern used in the MCP-ChainGaurd framework:
+The logic follows the same high-level pattern used in the BLOCKSAFE framework:
 1. ingest time-series events
 2. detect abnormal patterns
 3. isolate attack windows
@@ -75,7 +75,7 @@ This supports the claim that the framework is capable of operating on real-netwo
 The benchmark test was executed with:
 
 ```bash
-cd /Users/ashishraha/MCP-ChainGaurd && node --test test/cci-a1sd-benchmark.test.js
+cd /Users/ashishraha/BLOCKSAFE && node --test test/cci-a1sd-benchmark.test.js
 ```
 
 The output showed:

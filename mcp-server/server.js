@@ -34,7 +34,9 @@ app.get("/status", (req, res) => {
 /* ✅ AGGREGATED REPORTS: aggregate only from the smart-contract vulnerability dataset */
 app.get('/report-aggregates', (req, res) => {
   try {
-    const rpt = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath, 'utf8')) : null;
+    const benchmarkPath = path.join(repoRoot, 'reports', 'smart-contract-vulnerability-benchmark.json');
+    const benchmarkExists = fs.existsSync(benchmarkPath);
+    const rpt = benchmarkExists ? JSON.parse(fs.readFileSync(benchmarkPath, 'utf8')) : (fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath, 'utf8')) : null);
     const mappingPath = path.join(repoRoot, 'reports', 'attack-mapping.json');
     const mapping = fs.existsSync(mappingPath) ? JSON.parse(fs.readFileSync(mappingPath, 'utf8')) : { mappings: [] };
 
@@ -65,10 +67,27 @@ app.get('/report-aggregates', (req, res) => {
       });
     }
 
-    res.json({ mappedCounts, mappedWindows, summary: rpt && rpt.summary ? rpt.summary : null });
+    if (rpt && Array.isArray(rpt.samples)) {
+      rpt.samples.forEach(sample => {
+        const mapped = mapType(sample.Vulnerability || 'Unknown');
+        mappedCounts[mapped] = (mappedCounts[mapped] || 0) + 1;
+        mappedWindows.push({ mappedType: mapped, count: 1, start: sample.ID || 'sample', end: sample.Contract || '-' });
+      });
+    }
+
+    res.json({ mappedCounts, mappedWindows, summary: rpt && rpt.summary ? rpt.summary : (rpt && rpt.report ? { total_samples: rpt.total_samples, vulnerable: rpt.report.vulnerable_contracts.length, safe: rpt.report.safe_contracts.length } : null) });
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
+});
+
+app.get('/benchmark-report', (req, res) => {
+  const benchmarkPath = path.join(repoRoot, 'reports', 'smart-contract-vulnerability-benchmark.json');
+  if (!fs.existsSync(benchmarkPath)) {
+    return res.status(404).json({ error: 'Benchmark report not generated yet. Run npm run benchmark:report' });
+  }
+
+  res.json(JSON.parse(fs.readFileSync(benchmarkPath, 'utf8')));
 });
 
 /* ✅ CONTRACT LIST */
