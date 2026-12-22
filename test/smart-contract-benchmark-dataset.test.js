@@ -8,39 +8,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const datasetPath = path.join(repoRoot, 'data', 'smart-contract-vulnerability-benchmark.csv');
 
-test('smart contract benchmark dataset includes the required 20 labeled samples', () => {
+test('smart contract benchmark dataset includes 160 labeled augmented samples', () => {
   assert.ok(fs.existsSync(datasetPath), 'Dataset CSV should exist');
 
   const csvText = fs.readFileSync(datasetPath, 'utf8').trim();
-  const rows = csvText.split('\n').slice(1);
+  const rows = csvText.split(/\r?\n/).slice(1).filter(Boolean);
+  const parsed = rows.map(line => line.split(','));
 
-  assert.equal(rows.length, 20, 'Dataset should contain exactly 20 contract samples');
+  assert.equal(rows.length, 160, 'Dataset should contain exactly 160 contract samples');
 
-  const expected = [
-    ['C01', 'VulnerableBank-01', 'Vulnerable', 'Reentrancy'],
-    ['C02', 'VulnerableBank-02', 'Vulnerable', 'Reentrancy'],
-    ['C03', 'EtherStore-01', 'Vulnerable', 'Reentrancy'],
-    ['C04', 'EtherStore-02', 'Vulnerable', 'Reentrancy'],
-    ['C05', 'Crowdfunding-01', 'Vulnerable', 'Reentrancy'],
-    ['C06', 'Crowdfunding-02', 'Vulnerable', 'Reentrancy'],
-    ['C07', 'AccessControl-01', 'Vulnerable', 'Access Control'],
-    ['C08', 'AccessControl-02', 'Vulnerable', 'Access Control'],
-    ['C09', 'OwnableVault-01', 'Vulnerable', 'Access Control'],
-    ['C10', 'AdminWallet-01', 'Vulnerable', 'Access Control'],
-    ['C11', 'TokenVault-01', 'Vulnerable', 'Access Control'],
-    ['C12', 'Arithmetic-01', 'Vulnerable', 'Arithmetic Overflow'],
-    ['C13', 'Arithmetic-02', 'Vulnerable', 'Arithmetic Overflow'],
-    ['C14', 'Token-Overflow-01', 'Vulnerable', 'Arithmetic Overflow'],
-    ['C15', 'Counter-Overflow-01', 'Vulnerable', 'Arithmetic Overflow'],
-    ['C16', 'SafeBank-01', 'Safe', 'None'],
-    ['C17', 'SafeVault-01', 'Safe', 'None'],
-    ['C18', 'SafeAccess-01', 'Safe', 'None'],
-    ['C19', 'SafeToken-01', 'Safe', 'None'],
-    ['C20', 'SafeCounter-01', 'Safe', 'None']
-  ];
+  const vulnerable = parsed.filter(row => row[2] === 'Vulnerable');
+  const safe = parsed.filter(row => row[2] === 'Safe');
+  assert.equal(vulnerable.length, 120, 'Dataset should contain exactly 120 vulnerable samples');
+  assert.equal(safe.length, 40, 'Dataset should contain exactly 40 safe samples');
 
-  for (let i = 0; i < expected.length; i += 1) {
-    const row = rows[i].split(',');
-    assert.deepEqual(row, expected[i], `Row ${i + 1} should match the benchmark layout`);
-  }
+  assert.ok(parsed.some(row => row[1] === 'VulnerableBank-01'));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedReentrancy-')));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedAccessControl-')));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedOverflow-')));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedSafeReentrancy-')));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedSafeAccess-')));
+  assert.ok(parsed.some(row => row[1].startsWith('AugmentedSafeOverflow-')));
 });

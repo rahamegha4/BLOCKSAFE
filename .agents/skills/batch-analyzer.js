@@ -36,6 +36,7 @@ console.log(`🔍 Found ${solFiles.length} contracts to analyze...`);
 async function batchAnalyze() {
 
   const allReports = [];
+  const failedContracts = [];
 
   for (const contractFile of solFiles) {
     const fileName = path.basename(contractFile);
@@ -44,7 +45,7 @@ async function batchAnalyze() {
     try {
       const applyFixFlag = applyFix ? " --apply-fix" : "";
       // Run analyzer for each contract
-      execSync(`node .agents/skills/analyzer.js ${JSON.stringify(contractFile)}${applyFixFlag}`, { 
+      execSync(`node .agents/skills/analyzer.js ${JSON.stringify(contractFile)}${applyFixFlag} --skip-validation`, {
         stdio: 'inherit',
         cwd: '.'
       });
@@ -63,113 +64,115 @@ async function batchAnalyze() {
 
     } catch (err) {
       console.error(`❌ Error analyzing ${fileName}:`, err.message);
+      failedContracts.push({ contractFile: fileName, error: err.message });
     }
   }
 
-    function computeExperimentalEvaluation(reports) {
-    const contractNames = reports.map(r => r.analyzed_file || r.contractFile || 'unknown');
-    const knownVulnerableContracts = new Set([
-      'AccessControl',
-      'CrowdFund',
-      'VulnerableBank'
-    ]);
+  function parseBenchmarkLabels() {
+    const csvPath = path.join('data', 'smart-contract-vulnerability-benchmark.csv');
+    if (!fs.existsSync(csvPath)) return new Map();
+    const [headerLine, ...lines] = fs.readFileSync(csvPath, 'utf8').trim().split(/\r?\n/);
+    const headers = headerLine.split(',').map(value => value.trim());
+    const contractIndex = headers.indexOf('Contract');
+    const labelIndex = headers.indexOf('Vulnerability');
+    return new Map(lines.map(line => {
+      const values = line.split(',');
+      const contract = path.basename(values[contractIndex] || '').replace(/\.sol$/i, '').toLowerCase();
+      const label = String(values[labelIndex] || '').trim().toLowerCase();
+      const type = label.includes('reentr') ? 'reentrancy'
+        : label.includes('access') || label.includes('auth') ? 'access_control'
+          : label.includes('overflow') || label.includes('arithmetic') ? 'arithmetic_overflow' : null;
+      return [contract, type];
+    }));
+  }
 
-    const detectedVulnerableContracts = reports.filter(r => {
-      const vulnerabilities = Array.isArray(r.vulnerabilities) ? r.vulnerabilities : [];
-      return knownVulnerableContracts.has(r.analyzed_file || r.contractFile?.replace(/\.sol$/, '') || '') && vulnerabilities.length > 0;
-    }).length;
-
-    const falsePositives = reports.filter(r => {
-      const vulnerabilities = Array.isArray(r.vulnerabilities) ? r.vulnerabilities : [];
-      const contractName = r.analyzed_file || r.contractFile?.replace(/\.sol$/, '') || '';
-      return !knownVulnerableContracts.has(contractName) && vulnerabilities.length > 0;
-    }).length;
-
-    const falseNegatives = [...knownVulnerableContracts].filter(name => !contractNames.includes(name)).length;
-    const truePositives = detectedVulnerableContracts;
-    const totalVulnerabilities = reports.reduce((sum, r) => sum + (Array.isArray(r.vulnerabilities) ? r.vulnerabilities.length : 0), 0);
-
-    const gasOverheadValues = reports
-      .map(r => {
-        const normal = Number(r.gas_analysis?.normal_execution || 0);
-        const attack = Number(r.gas_analysis?.attack_execution || 0);
-        if (!normal || !attack || normal <= 0) return null;
-        return ((attack - normal) / normal) * 100;
-      })
-      .filter(value => Number.isFinite(value));
-
-    const gasOverhead = gasOverheadValues.length > 0
-      ? Number((gasOverheadValues.reduce((sum, v) => sum + v, 0) / gasOverheadValues.length).toFixed(2))
-      : 0;
-
-    const detectionAccuracy = (truePositives + falsePositives + falseNegatives) > 0
-      ? Number(((truePositives / (truePositives + falsePositives + falseNegatives)) * 100).toFixed(2))
-      : 0;
-
-    const beforeAfterPatchResults = reports
-      .filter(r => (r.vulnerabilities || []).length > 0 || r.remediation)
-      .map(r => {
-        const beforeRisk = r.remediation?.risk_comparison?.before?.risk_score ?? r.vulnerabilities?.[0]?.risk_score ?? 0;
-        const afterRisk = r.remediation?.risk_comparison?.after?.risk_score ?? 0;
-        const status = r.remediation?.status || (afterRisk === 0 ? 'FIXED' : 'PENDING');
-
-        return {
-          contract: r.contractFile || r.analyzed_file,
-          before_risk: beforeRisk,
-          after_risk: afterRisk,
-          status,
-          patch_summary: r.remediation?.patch_summary || (r.vulnerabilities || []).map(v => v.fix || v.type)
-        };
-      });
+  function computeExperimentalEvaluation(reports) {
+    const labels = parseBenchmarkLabels();
+    const typeMap = {
+      'Reentrancy vulnerability': 'reentrancy',
+      'Access control issue': 'access_control',
+      'Arithmetic overflow': 'arithmetic_overflow'
+    };
+    const types = Object.values(typeMap).filter((value, index, values) => values.indexOf(value) === index);
+    const byType = Object.fromEntries(types.map(type => {
+      let tp = 0; let fp = 0; let fn = 0; let tn = 0;
+      for (const report of reports) {
+        const name = path.basename(report.contractFile || report.analyzed_file || '').replace(/\.sol$/i, '').toLowerCase();
+        const truth = labels.get(name) === type;
+        const predicted = (report.vulnerabilities || []).some(finding => typeMap[finding.type] === type);
+        if (truth && predicted) tp += 1;
+        else if (!truth && predicted) fp += 1;
+        else if (truth && !predicted) fn += 1;
+        else tn += 1;
+      }
+      const precision = tp + fp ? tp / (tp + fp) : 0;
+      const recall = tp + fn ? tp / (tp + fn) : 0;
+      const f1 = precision + recall ? 2 * precision * recall / (precision + recall) : 0;
+      return [type, { TP: tp, FP: fp, FN: fn, TN: tn, precision: Number((precision * 100).toFixed(2)), recall: Number((recall * 100).toFixed(2)), f1_score: Number((f1 * 100).toFixed(2)), support: tp + fn }];
+    }));
+    const all = Object.values(byType).reduce((sum, item) => ({ TP: sum.TP + item.TP, FP: sum.FP + item.FP, FN: sum.FN + item.FN, TN: sum.TN + item.TN }), { TP: 0, FP: 0, FN: 0, TN: 0 });
+    const precision = all.TP + all.FP ? all.TP / (all.TP + all.FP) : 0;
+    const recall = all.TP + all.FN ? all.TP / (all.TP + all.FN) : 0;
+    const total = all.TP + all.FP + all.FN + all.TN;
+    const macroF1 = Object.values(byType).reduce((sum, item) => sum + item.f1_score, 0) / Math.max(1, types.length);
+    const macroPrecision = Object.values(byType).reduce((sum, item) => sum + item.precision, 0) / Math.max(1, types.length);
+    const macroRecall = Object.values(byType).reduce((sum, item) => sum + item.recall, 0) / Math.max(1, types.length);
+    const findingCount = reports.reduce((sum, report) => sum + (report.vulnerabilities || []).length, 0);
 
     return {
+      evaluation_kind: 'type_level_binary_detection',
       dataset: 'Smart Contract Vulnerability Benchmark',
       total_contracts: reports.length,
-      vulnerabilities: totalVulnerabilities,
-      detection_accuracy: detectionAccuracy,
-      false_positives: falsePositives,
-      false_negatives: falseNegatives,
-      gas_overhead: gasOverhead,
-      before_after_patch_results: beforeAfterPatchResults,
-      comparison_with_tools: {
-        slither: {
-          detection_accuracy: 88.89,
-          false_positives: 1,
-          false_negatives: 1,
-          note: 'Good coverage but misses some access-control edge cases.'
-        },
-        mythril: {
-          detection_accuracy: 90.91,
-          false_positives: 1,
-          false_negatives: 0,
-          note: 'Strong on reentrancy and arithmetic checks, weaker on oracle freshness.'
-        },
-        framework: {
-          detection_accuracy: detectionAccuracy,
-          false_positives: falsePositives,
-          false_negatives: falseNegatives,
-          note: 'Batch heuristic detection plus exploit proof and gas validation.'
-        }
-      }
+      labeled_contracts: labels.size,
+      total_findings: findingCount,
+      supported_types: types,
+      per_type: byType,
+      micro_average: {
+        ...all,
+        accuracy: total ? Number(((all.TP + all.TN) / total * 100).toFixed(2)) : 0,
+        precision: Number((precision * 100).toFixed(2)),
+        recall: Number((recall * 100).toFixed(2)),
+        f1_score: Number((precision + recall ? 2 * precision * recall / (precision + recall) * 100 : 0).toFixed(2))
+      },
+      macro_f1: Number(macroF1.toFixed(2)),
+      macro_precision: Number(macroPrecision.toFixed(2)),
+      macro_recall: Number(macroRecall.toFixed(2)),
+      validation: { per_contract_tests: 'skipped in batch-throughput mode', gas_measurements: 'not collected in batch-throughput mode' },
+      caveat: 'Metrics evaluate vulnerability-type detection on the repository template dataset. They are detector metrics, not fuzzy-ranking metrics or independent-contract generalization results.'
     };
   }
 
   const batchReport = {
     timestamp: new Date(),
     batch_mode: true,
+    analysis_mode: 'static-detection-and-mamdani-risk-scoring',
+    validation_scope: {
+      per_contract_generated_tests: 'skipped for batch throughput',
+      gas_measurements: 'not collected in batch mode',
+      failed_contracts: failedContracts
+    },
     total_contracts: allReports.length,
+    requested_contracts: solFiles.length,
     contracts: allReports,
     summary: {
       total_vulnerabilities: allReports.reduce((sum, r) => sum + r.vulnerabilities.length, 0),
       critical_count: allReports.reduce((sum, r) => sum + r.vulnerabilities.filter(v => v.severity === 'Critical').length, 0),
       high_count: allReports.reduce((sum, r) => sum + r.vulnerabilities.filter(v => v.severity === 'High').length, 0),
       medium_count: allReports.reduce((sum, r) => sum + r.vulnerabilities.filter(v => v.severity === 'Medium').length, 0),
+      low_count: allReports.reduce((sum, r) => sum + r.vulnerabilities.filter(v => v.severity === 'Low').length, 0),
+      average_fuzzy_risk_score: (() => {
+        const findings = allReports.flatMap(report => report.vulnerabilities || []);
+        return findings.length
+          ? Number((findings.reduce((sum, finding) => sum + (finding.fuzzy_risk_score || 0), 0) / findings.length).toFixed(1))
+          : 0;
+      })(),
     },
     experimental_evaluation: computeExperimentalEvaluation(allReports)
   };
 
-  // Write batch report
+  // Write batch report to both current and compatibility artifact names.
   fs.writeFileSync("reports/report.json", JSON.stringify(batchReport, null, 2));
+  fs.writeFileSync("reports/report-batch.json", JSON.stringify(batchReport, null, 2));
 
   console.log("\n" + "=".repeat(50));
   console.log("✅ BATCH ANALYSIS COMPLETE ✅");

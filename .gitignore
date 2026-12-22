@@ -27,5 +27,8 @@
 # Gas snapshot files
 /.gas-snapshot
 
+# Downloaded external smart-contract benchmark repositories and corpora
+/data/external/
+
 # Snapshot cheatcodes output
 /snapshots

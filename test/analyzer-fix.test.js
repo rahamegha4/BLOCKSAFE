@@ -19,8 +19,8 @@ function runAnalyzer(contractPath, applyFix = false) {
   });
 }
 
-test('detects reentrancy vulnerabilities before patching', () => {
-  for (const contractName of ['CrowdFund.sol', 'VulnerableBank.sol']) {
+test('detects reentrancy vulnerabilities in unguarded contracts', () => {
+  for (const contractName of ['AugmentedReentrancy-001.sol', 'VulnerableBank.sol']) {
     const contractPath = path.join(repoRoot, 'contracts', contractName);
     const original = fs.readFileSync(contractPath, 'utf8');
 

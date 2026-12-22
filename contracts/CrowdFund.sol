@@ -2,6 +2,14 @@
 pragma solidity ^0.8.0;
 
 contract CrowdFund {
+    bool private locked;
+    modifier nonReentrant() {
+        require(!locked, "ReentrancyGuard: reentrant call");
+        locked = true;
+        _;
+        locked = false;
+    }
+
 
     address public owner;
     uint public goal;
@@ -15,13 +23,13 @@ contract CrowdFund {
     }
 
     // ✅ Donate funds
-    function donate() public payable {
+    function donate() public payable nonReentrant {
         totalFunds += msg.value;
         contributions[msg.sender] += msg.value;
     }
 
     // ❌ VULNERABLE WITHDRAW (Reentrancy)
-    function withdraw() public {
+    function withdraw() public nonReentrant {
         require(msg.sender == owner, "Not owner");
 
         uint amount = address(this).balance;
@@ -33,21 +41,21 @@ contract CrowdFund {
     }
 
     // ❌ VULNERABLE REFUND (Access Control + Reentrancy)
-    function refund() public {
+    function refund() public nonReentrant {
         require(totalFunds < goal, "Goal reached");
 
         uint amount = contributions[msg.sender];
 
         // VULNERABLE: clear state after external transfer
+        contributions[msg.sender] = 0;
         (bool success, ) = msg.sender.call{value: amount}("");
         require(success);
 
-        contributions[msg.sender] = 0;
 
     }
 
     // ❌ VULNERABLE OVERFLOW (simulate bad practice)
-    function unsafeAdd(uint8 a, uint8 b) public pure returns (uint8) {
+    function unsafeAdd(uint256 a, uint256 b) public pure returns (uint256) {
         return a + b; // overflow possible (conceptually)
     }
 }

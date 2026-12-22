@@ -1,19 +1,51 @@
 const express = require("express");
-const { exec } = require("child_process");
-const cors = require("cors");
+const { exec, execFile } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { pathToFileURL } = require("url");
 
 const app = express();
 const repoRoot = path.join(__dirname, "..");
 const reportPath = path.join(repoRoot, "reports", "report.json");
 const fixedSuffix = require("../.agents/skills/issue-metadata.js").getFixedContractSuffix();
 
-app.use(cors());
+app.use(express.json({ limit: "32kb" }));
 
 app.get("/", (req, res) => {
-  res.sendFile(path.join(repoRoot, "reports", "view.html"));
+  res.sendFile(path.join(repoRoot, "reports", "dashboard.html"));
 });
+
+app.get("/view.html", (req, res) => {
+  res.redirect("/");
+});
+
+function resolveContractFile(input) {
+  if (typeof input !== "string" || !input.trim()) return null;
+
+  const contractsDir = path.resolve(repoRoot, "contracts");
+  const candidate = path.resolve(repoRoot, input.trim());
+  const relative = path.relative(contractsDir, candidate);
+  if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null;
+  if (!relative.endsWith(".sol") || relative.endsWith(fixedSuffix)) return null;
+
+  try {
+    const realPath = fs.realpathSync(candidate);
+    const realRelative = path.relative(contractsDir, realPath);
+    if (realRelative.startsWith(`..${path.sep}`) || path.isAbsolute(realRelative) || !fs.statSync(realPath).isFile()) return null;
+    return realPath;
+  } catch {
+    return null;
+  }
+}
+
+function startAnalysis(res) {
+  if (analysisInProgress) {
+    res.status(409).json({ error: "An analysis is already running." });
+    return false;
+  }
+  analysisInProgress = true;
+  return true;
+}
 
 /* ✅ TRACK ANALYSIS STATUS */
 let analysisInProgress = false;
@@ -103,7 +135,7 @@ app.get("/contracts", (req, res) => {
   ]);
 
   const contracts = fs.readdirSync(contractsDir)
-    .filter((file) => file.endsWith(".sol") && !file.endsWith(fixedSuffix) && !excludedContracts.has(file))
+    .filter((file) => file.endsWith(".sol") && !file.startsWith("Attack") && !file.endsWith(fixedSuffix) && !excludedContracts.has(file))
     .sort();
 
   res.json(contracts);
@@ -148,24 +180,30 @@ app.get("/test", (req, res) => {
 /* ✅ 3. FULL ANALYSIS PIPELINE */
 app.get("/analyze", (req, res) => {
 
-  const file = req.query.file;
+  const file = resolveContractFile(req.query.file);
   const applyFix = req.query.applyFix === "true" || req.query.applyFix === "1" || req.query.apply_fix === "true";
 
   if (!file) {
-    return res.send("❌ No contract file provided");
+    return res.status(400).json({ error: "Provide an existing Solidity file inside the contracts directory." });
   }
 
-  console.log("🚀 Running full analysis on:", file, applyFix ? "(with fix application)" : "");
-  analysisInProgress = true;
+  console.log("🚀 Running full analysis on:", path.basename(file), applyFix ? "(with fix application)" : "");
+  if (!startAnalysis(res)) return;
 
-  const applyFixFlag = applyFix ? " --apply-fix" : "";
+  const args = [".agents/skills/analyzer.js", file];
+  if (applyFix) args.push("--apply-fix");
 
-  exec(
-    `node .agents/skills/analyzer.js ${JSON.stringify(file)}${applyFixFlag}`,
-    { cwd: repoRoot },
+  execFile(
+    process.execPath,
+    args,
+    { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 },
     (err, stdout, stderr) => {
       analysisInProgress = false;
       lastAnalysisTime = Date.now();
+
+      if (err) {
+        return res.status(500).json({ error: (stderr || stdout || err.message || "Analysis failed.").trim() });
+      }
       
       // After analyzing, merge result into batch report if it exists
       try {
@@ -197,28 +235,30 @@ app.get("/analyze", (req, res) => {
         // Silently fail if merging doesn't work, the single report is already written
       }
       
-      res.send(stdout || stderr);
+      res.type("text/plain").send(stdout || stderr || "Analysis complete.");
     }
   );
 });
 
 app.get("/fix-patch", (req, res) => {
-  const file = req.query.file;
+  const file = resolveContractFile(req.query.file);
 
   if (!file) {
-    return res.send("❌ No contract file provided");
+    return res.status(400).json({ error: "Provide an existing Solidity file inside the contracts directory." });
   }
 
-  console.log("🛠 Running remediation validation for:", file);
-  analysisInProgress = true;
+  console.log("🛠 Running remediation validation for:", path.basename(file));
+  if (!startAnalysis(res)) return;
 
-  exec(
-    `node .agents/skills/analyzer.js ${JSON.stringify(file)} --apply-fix`,
-    { cwd: repoRoot },
+  execFile(
+    process.execPath,
+    [".agents/skills/analyzer.js", file, "--apply-fix"],
+    { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 },
     (err, stdout, stderr) => {
       analysisInProgress = false;
       lastAnalysisTime = Date.now();
-      res.send(stdout || stderr);
+      if (err) return res.status(500).json({ error: (stderr || stdout || err.message || "Remediation failed.").trim() });
+      res.type("text/plain").send(stdout || stderr || "Remediation complete.");
     }
   );
 });
@@ -230,17 +270,35 @@ app.get("/batch-analyze", (req, res) => {
   const applyFixFlag = applyFix ? " --apply-fix" : "";
 
   console.log("📊 Running batch analysis on all contracts...", applyFix ? "(with fix application)" : "");
-  analysisInProgress = true;
+  if (!startAnalysis(res)) return;
 
-  exec(
-    `node .agents/skills/batch-analyzer.js${applyFixFlag}`,
-    { cwd: repoRoot },
+  execFile(
+    process.execPath,
+    [".agents/skills/batch-analyzer.js", ...(applyFix ? ["--apply-fix"] : [])],
+    { cwd: repoRoot, maxBuffer: 20 * 1024 * 1024 },
     (err, stdout, stderr) => {
       analysisInProgress = false;
       lastAnalysisTime = Date.now();
-      res.send(stdout || stderr);
+      if (err) return res.status(500).json({ error: (stderr || stdout || err.message || "Batch analysis failed.").trim() });
+      res.type("text/plain").send(stdout || stderr || "Batch analysis complete.");
     }
   );
+});
+
+app.get("/agentic-analyze", async (req, res) => {
+  const file = req.query.file || "contracts/AccessControl.sol";
+
+  try {
+    const orchestratorPath = path.join(repoRoot, ".agents", "skills", "agentic-orchestrator.js");
+    const { runAgenticWorkflow } = await import(pathToFileURL(orchestratorPath).href);
+    const result = await runAgenticWorkflow(file);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({
+      status: "failed",
+      error: error && error.message ? error.message : String(error)
+    });
+  }
 });
 
 /* ✅ 5. REANALYZE ONE CONTRACT AND REFRESH THE BATCH REPORT */
@@ -266,6 +324,8 @@ app.get("/reanalyze-contract", (req, res) => {
 });
 
 /* ✅ START SERVER */
-app.listen(3000, () => {
-  console.log("✅ MCP Server running on http://localhost:3000");
+const host = process.env.HOST || "127.0.0.1";
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, host, () => {
+  console.log(`✅ MCP Server running on http://${host}:${port}`);
 });

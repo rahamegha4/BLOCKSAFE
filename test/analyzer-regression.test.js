@@ -13,36 +13,37 @@ test('analyzer report shape remains unchanged for AccessControl', () => {
 
   assert.equal(report.analyzed_file, 'AccessControl');
   assert.equal(report.vulnerabilities[0].type, 'Access control issue');
-  assert.equal(report.vulnerabilities[0].severity, 'High');
-  assert.equal(report.vulnerabilities[0].risk_score, 19);
+  assert.equal(report.vulnerabilities[0].severity, 'Critical');
+  assert.equal(report.vulnerabilities[0].risk_score, 23);
+  assert.equal(report.vulnerabilities[0].risk_model, 'mamdani-v1');
+  assert.equal(report.vulnerabilities[0].fuzzy_risk_score, 92);
+  assert.ok(report.vulnerabilities[0].risk_confidence > 0);
   assert.equal(report.attack_inference, 'Access control issue Possible');
   assert.equal(report.fix_applied, false);
   assert.ok(report.proof[0].output.trim().length > 0, 'expected proof output to be non-empty');
   assert.ok(report.proof[0].output.includes('Access control issue') || report.proof[0].output.includes('executed'), 'expected proof output to include meaningful test status');
 });
 
-test('analyzer detects overflow vulnerability in CrowdFund', () => {
-  const crowdFundContract = path.join(repoRoot, 'contracts', 'CrowdFund.sol');
-  execSync(`node .agents/skills/analyzer.js ${JSON.stringify(crowdFundContract)}`, { cwd: repoRoot, stdio: 'pipe' });
+test('analyzer detects overflow vulnerability in a narrow-integer fixture', () => {
+  const overflowContract = path.join(repoRoot, 'contracts', 'AugmentedOverflow-001.sol');
+  execSync(`node .agents/skills/analyzer.js ${JSON.stringify(overflowContract)}`, { cwd: repoRoot, stdio: 'pipe' });
   const report = JSON.parse(fs.readFileSync(path.join(repoRoot, 'reports', 'report.json'), 'utf8'));
 
   const overflowIssue = report.vulnerabilities.find(v => v.type === 'Arithmetic overflow');
   assert.ok(overflowIssue, 'expected an Arithmetic overflow issue to be detected');
-  assert.equal(overflowIssue.function, 'unsafeAdd');
-  assert.equal(overflowIssue.line, 50);
+  assert.equal(overflowIssue.function, 'increase');
+  assert.equal(overflowIssue.line, 7);
 });
 
-test('analyzer applies distinct patches for reentrancy and overflow in CrowdFund', () => {
-  const crowdFundContract = path.join(repoRoot, 'contracts', 'CrowdFund.sol');
-  execSync(`node .agents/skills/analyzer.js ${JSON.stringify(crowdFundContract)} --apply-fix`, { cwd: repoRoot, stdio: 'pipe' });
+test('analyzer applies a reentrancy guard to an unguarded fixture', () => {
+  const vulnerableContract = path.join(repoRoot, 'contracts', 'AugmentedReentrancy-001.sol');
+  execSync(`node .agents/skills/analyzer.js ${JSON.stringify(vulnerableContract)} --apply-fix`, { cwd: repoRoot, stdio: 'pipe' });
   const report = JSON.parse(fs.readFileSync(path.join(repoRoot, 'reports', 'report.json'), 'utf8'));
-  const fixedFilePath = path.join(repoRoot, 'contracts', 'CrowdFund_fixed.sol');
+  const fixedFilePath = path.join(repoRoot, 'contracts', 'AugmentedReentrancy-001_fixed.sol');
   const fixedCode = fs.readFileSync(fixedFilePath, 'utf8');
 
   assert.ok(report.remediation.patch_summary.some(item => item.includes('reentrancy guard')));
-  assert.ok(report.remediation.patch_summary.some(item => item.includes('uint256')));
   assert.match(fixedCode, /modifier nonReentrant/);
-  assert.match(fixedCode, /uint256/);
 });
 
 test('oracle-based checks are excluded from the active benchmark scope', () => {
@@ -83,12 +84,12 @@ test('batch analyzer excludes out-of-scope contracts and keeps only active bench
   assert.ok(!types.has('Flashloan attack'));
 });
 
-test('benchmark dataset covers the full 24-contract scope', () => {
+test('benchmark dataset covers the full 160-contract scope', () => {
   const csvPath = path.join(repoRoot, 'data', 'smart-contract-vulnerability-benchmark.csv');
   const csvText = fs.readFileSync(csvPath, 'utf8');
   const rows = csvText.trim().split(/\r?\n/).slice(1).filter(Boolean);
 
-  assert.equal(rows.length, 24, 'benchmark dataset must include 4 legacy contracts plus 20 new benchmark rows');
+  assert.equal(rows.length, 160, 'benchmark dataset must contain exactly 160 labeled contracts');
   assert.ok(rows.some(row => row.startsWith('C21,AccessControl.sol,')));
   assert.ok(rows.some(row => row.startsWith('C22,CrowdFund.sol,')));
   assert.ok(rows.some(row => row.startsWith('C23,VulnerableBank.sol,')));
@@ -101,12 +102,13 @@ test('batch analyzer produces experimental evaluation summary', () => {
 
   assert.ok(batchReport.experimental_evaluation, 'expected full dataset evaluation metadata');
   assert.equal(batchReport.experimental_evaluation.dataset, 'Smart Contract Vulnerability Benchmark');
-  assert.equal(batchReport.total_contracts, 24, 'batch report must cover all 24 active contracts');
+  assert.equal(batchReport.total_contracts, 160, 'batch report must cover all 160 augmented contracts');
+  assert.ok(Number.isInteger(batchReport.summary.low_count));
+  assert.ok(Number.isFinite(batchReport.summary.average_fuzzy_risk_score));
   assert.ok(batchReport.experimental_evaluation.total_contracts >= 1, 'contract count should be > 0');
-  assert.ok(Number.isFinite(batchReport.experimental_evaluation.detection_accuracy));
-  assert.ok(Number.isFinite(batchReport.experimental_evaluation.false_positives));
-  assert.ok(Number.isFinite(batchReport.experimental_evaluation.false_negatives));
-  assert.ok(Number.isFinite(batchReport.experimental_evaluation.gas_overhead));
-  assert.ok(Array.isArray(batchReport.experimental_evaluation.before_after_patch_results));
-  assert.ok(batchReport.experimental_evaluation.comparison_with_tools, 'expected Slither/Mythril comparison section');
+  assert.ok(Number.isFinite(batchReport.experimental_evaluation.micro_average.accuracy));
+  assert.ok(Number.isFinite(batchReport.experimental_evaluation.micro_average.FP));
+  assert.ok(Number.isFinite(batchReport.experimental_evaluation.micro_average.FN));
+  assert.ok(batchReport.experimental_evaluation.validation);
+  assert.ok(batchReport.experimental_evaluation.per_type);
 });
